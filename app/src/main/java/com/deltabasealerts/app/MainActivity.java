@@ -11,6 +11,9 @@ import android.content.pm.PackageManager;
 import android.Manifest;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.net.Uri;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -33,16 +36,16 @@ public class MainActivity extends Activity {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 41);
         }
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(new Intent(this, MarketMonitorService.class));
-        else startService(new Intent(this, MarketMonitorService.class));
+        requestBatteryExemptionIfNeeded();
+        Intent monitor = new Intent(this, MarketMonitorService.class);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(monitor);
+        else startService(monitor);
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) {
-                dispatchPendingChart();
-            }
+            @Override public void onPageFinished(WebView view, String url) { dispatchPendingChart(); }
         });
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(this), "AndroidBridge");
@@ -50,29 +53,36 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
+    private void requestBatteryExemptionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        PowerManager pm = (PowerManager)getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception e) {
+            try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+            catch (Exception ignored) { }
+        }
+    }
+
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel c = new NotificationChannel(
-                CHANNEL, "Base Strategy Alerts", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel c = new NotificationChannel(CHANNEL, "Base Strategy Alerts", NotificationManager.IMPORTANCE_HIGH);
             c.setDescription("Delta Base Alerts strategy notifications");
             c.enableVibration(true);
-            c.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
-                new android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE))
-                .createNotificationChannel(c);
+            c.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(c);
         }
     }
 
     private void readAlertIntent(Intent intent) {
         if (intent == null) return;
-        String symbol = intent.getStringExtra("symbol");
-        String timeframe = intent.getStringExtra("timeframe");
-        if (symbol != null && timeframe != null) {
-            pendingSymbol = symbol;
-            pendingTimeframe = timeframe;
-        }
+        String symbol = intent.getStringExtra("symbol"), timeframe = intent.getStringExtra("timeframe");
+        if (symbol != null && timeframe != null) { pendingSymbol = symbol; pendingTimeframe = timeframe; }
     }
 
     private void dispatchPendingChart() {
@@ -80,29 +90,20 @@ public class MainActivity extends Activity {
         String js = "window.handleNotificationIntent && window.handleNotificationIntent(" +
             JSONObject.quote(pendingSymbol) + "," + JSONObject.quote(pendingTimeframe) + ");";
         web.evaluateJavascript(js, null);
-        pendingSymbol = "";
-        pendingTimeframe = "";
+        pendingSymbol = ""; pendingTimeframe = "";
     }
 
     @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        readAlertIntent(intent);
-        dispatchPendingChart();
+        super.onNewIntent(intent); setIntent(intent); readAlertIntent(intent); dispatchPendingChart();
     }
 
     public class Bridge {
         private final Context ctx;
         Bridge(Context c) { ctx = c; }
-
         @JavascriptInterface public void showMessage(String msg) {
             runOnUiThread(() -> Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show());
         }
-
-        @JavascriptInterface public String apiBase() {
-            return "https://api.india.delta.exchange";
-        }
-
+        @JavascriptInterface public String apiBase() { return "https://api.india.delta.exchange"; }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null) return;
             runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
@@ -113,27 +114,22 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         Intent open = new Intent(this, MainActivity.class);
-        open.putExtra("symbol", symbol);
-        open.putExtra("timeframe", timeframe);
+        open.putExtra("symbol", symbol); open.putExtra("timeframe", timeframe);
         open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int requestCode = (symbol + timeframe).hashCode() & 0x7fffffff;
         PendingIntent pi = PendingIntent.getActivity(this, requestCode, open,
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         String label = side.equals("bullish") ? "Bullish Base retest" : "Bearish Base retest";
         String text = symbol + " • " + timeframe + " • Price: " + price;
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(this, CHANNEL)
-            : new Notification.Builder(this);
-        Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(label).setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
-            .setContentIntent(pi).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(label)
+            .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi)
+            .setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
             .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE).build();
-        ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE))
-            .notify(requestCode, notification);
+        ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).notify(requestCode, notification);
     }
 
     @Override public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 }
