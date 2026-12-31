@@ -6,15 +6,15 @@
 header{height:54px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #20252b}
 button,select,input{background:#141a20;color:#e9eef5;border:1px solid #303943;border-radius:8px;padding:9px;font-size:13px}
 #symbol{font-weight:700;flex:1;text-align:left}#price{padding:10px 12px;color:#aab5c2;font-size:12px}
-#chart{height:calc(100dvh - 155px);width:100%}
+#chart{height:calc(100dvh - 125px);width:100%}
 footer{height:48px;display:flex;align-items:center;justify-content:space-around;border-top:1px solid #20252b}
-.ema{display:flex;gap:8px;overflow:auto;padding:7px 10px}.ema label{white-space:nowrap;color:#aeb9c5;font-size:11px}
+.ema{display:none;position:absolute;z-index:8;top:58px;right:8px;min-width:145px;padding:10px;background:#10161d;border:1px solid #3a4652;border-radius:12px;box-shadow:0 8px 24px #000b}.ema.open{display:grid;gap:10px}.ema label{display:flex;align-items:center;gap:8px;color:#d5dde6;font-size:13px}.ema input{accent-color:#48a7ff}
 #searchBox{display:none;position:absolute;z-index:5;top:55px;left:8px;right:8px;background:#10161d;border:1px solid #3a4652;border-radius:12px;padding:10px;max-height:70vh;overflow:auto}
 #query{width:100%;margin-bottom:8px}.item{padding:11px;border-bottom:1px solid #27303a}
 </style></head><body>
-<header><button id="tf">5m ▾</button><button id="symbol">Loading markets…</button><button id="prev">‹</button><button id="next">›</button></header>
+<header><button id="tf">5m ▾</button><button id="symbol">Loading markets…</button><button id="prev">‹</button><button id="next">›</button><button id="emaToggle" aria-expanded="false">EMA ▾</button></header>
 <div id="price">Connecting to Delta Exchange India…</div>
-<div class="ema">
+<div class="ema" id="emaMenu">
 <label><input type="checkbox" data-e="5" checked> EMA 5</label><label><input type="checkbox" data-e="9" checked> EMA 9</label>
 <label><input type="checkbox" data-e="21" checked> EMA 21</label><label><input type="checkbox" data-e="31" checked> EMA 31</label><label><input type="checkbox" data-e="50" checked> EMA 50</label>
 </div>
@@ -43,7 +43,7 @@ el('symbol').onclick=()=>{el('searchBox').style.display='block';el('query').focu
 function renderMarkets(q){el('markets').innerHTML='';markets.filter(x=>x.symbol.toLowerCase().includes(q.toLowerCase())).slice(0,100).forEach(x=>{let d=document.createElement('div');d.className='item';d.textContent=x.symbol+' · '+(x.description||x.product_type||'');d.onclick=()=>{index=markets.indexOf(x);el('searchBox').style.display='none';selectMarket()};el('markets').appendChild(d)})}
 el('query').oninput=e=>renderMarkets(e.target.value);el('prev').onclick=()=>{index=(index-1+markets.length)%markets.length;selectMarket()};el('next').onclick=()=>{index=(index+1)%markets.length;selectMarket()};
 el('tf').onclick=()=>{let a=['1m','5m','10m','30m'];tf=a[(a.indexOf(tf)+1)%a.length];el('tf').textContent=tf+' ▾';loadCandles()};
-document.querySelectorAll('[data-e]').forEach(q=>q.onchange=()=>series[q.dataset.e].applyOptions({visible:q.checked}));
+document.querySelectorAll('[data-e]').forEach(q=>q.onchange=()=>series[q.dataset.e].applyOptions({visible:q.checked}));el('emaToggle').onclick=()=>{let open=el('emaMenu').classList.toggle('open');el('emaToggle').textContent=open?'EMA ▴':'EMA ▾';el('emaToggle').setAttribute('aria-expanded',String(open))};document.addEventListener('click',e=>{if(!el('emaMenu').contains(e.target)&&e.target!==el('emaToggle')){el('emaMenu').classList.remove('open');el('emaToggle').textContent='EMA ▾';el('emaToggle').setAttribute('aria-expanded','false')}});
 el('refresh').onclick=loadCandles;el('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;el('play').textContent='▶ Play (10s)'}else{timer=setInterval(()=>{index=(index+1)%markets.length;selectMarket()},SWITCH_INTERVAL_MS);el('play').textContent='Ⅱ Pause'}};
 loadMarkets().catch(e=>{el('status').textContent='● Offline';el('price').textContent=e.message});
 </script></body></html>
