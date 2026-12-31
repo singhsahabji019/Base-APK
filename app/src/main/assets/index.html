@@ -33,7 +33,7 @@ async function show(){if(!products.length)return;let p=products[idx];$('symbolNa
 zoneLines.forEach(line=>{try{series.removePriceLine(line)}catch(e){}});zoneLines=[];
 const seconds=({'5m':300,'10m':600,'30m':1800,'1h':3600,'1d':86400})[tf]||300;
 const evaluated=BaseStrategy.evaluate(bars,seconds,Math.floor(Date.now()/1000));
-const z=evaluated.latest;
+const z=evaluated.latest;currentZone=z;
 if(z){
  const col=z.side==='bullish'?'rgba(120,210,145,0.8)':'rgba(235,120,120,0.8)';
  zoneLines.push(series.createPriceLine({price:z.top,color:col,lineWidth:2,lineStyle:0,axisLabelVisible:true,title:z.side==='bullish'?'Bull Base':'Bear Base'}));
@@ -42,6 +42,6 @@ if(z){
  if(z.reactionIndex!==null){const rb=evaluated.bars[z.reactionIndex];marks.push({time:rb.time,position:z.side==='bullish'?'belowBar':'aboveBar',color:z.side==='bullish'?'#19c784':'#ea3943',shape:'circle',text:'RETEST'});const key=p.symbol+'|'+tf+'|'+z.side+'|'+rb.time;if(z.reactionIndex===evaluated.bars.length-1&&key!==lastAlertKey){lastAlertKey=key;if(window.AndroidBridge&&AndroidBridge.showAlert)AndroidBridge.showAlert(p.symbol,tf,z.side,rb.close);}}
  series.setMarkers(marks);
 }else{series.setMarkers([])}
-chart.timeScale().fitContent();setStatus(bars.length+' closed candles • '+tf+' • '+(z?(z.side+' Base zone found'):'No confirmed Base yet'))}catch(e){setStatus('Chart error: '+e.message)}}
+chart.timeScale().fitContent();drawZone();setStatus(bars.length+' closed candles • '+tf+' • '+(z?(z.side+' Base zone found'):'No confirmed Base yet'))}catch(e){setStatus('Chart error: '+e.message)}}
 $('prev').onclick=()=>{idx=(idx-1+products.length)%products.length;show()};$('next').onclick=()=>{idx=(idx+1)%products.length;show()};$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play'};$('tf').onchange=e=>{tf=e.target.value;show()};$('ema').onclick=()=>{emaOn=!emaOn;emaSeries.applyOptions({visible:emaOn});emaSeries.setData(emaOn?ema(bars):[]);$('ema').textContent=emaOn?'EMA Off':'EMA On'};$('flip').onclick=()=>{flipOn=!flipOn;chart.applyOptions({rightPriceScale:{invertScale:flipOn}});$('flip').textContent=flipOn?'Flip Position: ON':'Flip Position'};loadProducts();
 </script></body></html>
