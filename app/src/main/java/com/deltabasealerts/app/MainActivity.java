@@ -33,6 +33,8 @@ public class MainActivity extends Activity {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 41);
         }
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(new Intent(this, MarketMonitorService.class));
+        else startService(new Intent(this, MarketMonitorService.class));
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
