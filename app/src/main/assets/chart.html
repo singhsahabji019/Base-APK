@@ -22,7 +22,7 @@ footer{height:48px;display:flex;align-items:center;justify-content:space-around;
 <footer><button id="play">▶ Play</button><span id="status">● Connecting</span><button id="refresh">Refresh</button></footer>
 <div id="searchBox"><input id="query" placeholder="Search Delta contracts…"><div id="markets"></div></div>
 <script>
-const API='https://api.india.delta.exchange';let markets=[],index=0,tf='5m',timer=null,chart,series={},candles=[];
+const API='https://api.india.delta.exchange';const SWITCH_INTERVAL_MS=10_000;let markets=[],index=0,tf='5m',timer=null,chart,series={},candles=[];
 const el=id=>document.getElementById(id);
 chart=LightweightCharts.createChart(el('chart'),{layout:{background:{color:'#050607'},textColor:'#c7d0da'},grid:{vertLines:{color:'#141a20'},horzLines:{color:'#141a20'}},rightPriceScale:{borderColor:'#303943',minimumWidth:58},timeScale:{borderColor:'#303943',timeVisible:true,secondsVisible:false},crosshair:{mode:0},handleScroll:true,handleScale:true});
 const candle=chart.addCandlestickSeries({upColor:'#19c58b',downColor:'#ef5350',borderUpColor:'#19c58b',borderDownColor:'#ef5350',wickUpColor:'#19c58b',wickDownColor:'#ef5350'});
@@ -44,6 +44,6 @@ function renderMarkets(q){el('markets').innerHTML='';markets.filter(x=>x.symbol.
 el('query').oninput=e=>renderMarkets(e.target.value);el('prev').onclick=()=>{index=(index-1+markets.length)%markets.length;selectMarket()};el('next').onclick=()=>{index=(index+1)%markets.length;selectMarket()};
 el('tf').onclick=()=>{let a=['1m','5m','10m','30m'];tf=a[(a.indexOf(tf)+1)%a.length];el('tf').textContent=tf+' ▾';loadCandles()};
 document.querySelectorAll('[data-e]').forEach(q=>q.onchange=()=>series[q.dataset.e].applyOptions({visible:q.checked}));
-el('refresh').onclick=loadCandles;el('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;el('play').textContent='▶ Play'}else{timer=setInterval(()=>{index=(index+1)%markets.length;selectMarket()},10000);el('play').textContent='Ⅱ Pause'}};
+el('refresh').onclick=loadCandles;el('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;el('play').textContent='▶ Play (10s)'}else{timer=setInterval(()=>{index=(index+1)%markets.length;selectMarket()},SWITCH_INTERVAL_MS);el('play').textContent='Ⅱ Pause'}};
 loadMarkets().catch(e=>{el('status').textContent='● Offline';el('price').textContent=e.message});
 </script></body></html>
