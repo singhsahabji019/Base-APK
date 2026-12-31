@@ -105,12 +105,13 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String apiBase() { return "https://api.india.delta.exchange"; }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null) return;
-            runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
+            if (symbol == null || timeframe == null || side == null || !"30m".equals(timeframe)) return;
+            runOnUiThread(() -> postAlert(symbol, "30m", side, price));
         }
     }
 
     private void postAlert(String symbol, String timeframe, String side, double price) {
+        if (!"30m".equals(timeframe)) return;
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         Intent open = new Intent(this, MainActivity.class);
