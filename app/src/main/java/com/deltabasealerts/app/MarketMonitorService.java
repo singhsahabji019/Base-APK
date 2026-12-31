@@ -1,0 +1,15 @@
+package com.deltabasealerts.app;
+import android.app.*;import android.content.*;import android.os.*;import android.webkit.*;import android.Manifest;import android.content.pm.PackageManager;import android.provider.Settings;import android.media.AudioAttributes;
+public class MarketMonitorService extends Service{
+ static final String STATUS="market_monitor_status",ALERTS="base_strategy_alerts";WebView w;
+ public void onCreate(){super.onCreate();NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+ if(Build.VERSION.SDK_INT>=26){nm.createNotificationChannel(new NotificationChannel(STATUS,"Market monitoring",NotificationManager.IMPORTANCE_LOW));NotificationChannel a=new NotificationChannel(ALERTS,"Base Strategy Alerts",NotificationManager.IMPORTANCE_HIGH);a.enableVibration(true);a.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());nm.createNotificationChannel(a);}
+ Intent open=new Intent(this,MainActivity.class);PendingIntent pi=PendingIntent.getActivity(this,900,open,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0));
+ startForeground(900,new Notification.Builder(this,STATUS).setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("Delta Base Alerts").setContentText("All-market monitoring is active").setContentIntent(pi).setOngoing(true).build());
+ w=new WebView(getApplicationContext());w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.addJavascriptInterface(new Bridge(),"MonitorBridge");w.loadUrl("file:///android_asset/monitor.html");
+ }
+ class Bridge{@JavascriptInterface public void showAlert(String s,String tf,String side,double price){if(s==null||tf==null||side==null)return;if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
+ Intent i=new Intent(MarketMonitorService.this,MainActivity.class);i.putExtra("symbol",s);i.putExtra("timeframe",tf);i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);int id=(s+tf+side).hashCode()&0x7fffffff;PendingIntent pi=PendingIntent.getActivity(MarketMonitorService.this,id,i,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0));
+ String title=side.equals("bullish")?"Bullish Base retest":"Bearish Base retest",body=s+" • "+tf+" • Price: "+price;Notification n=new Notification.Builder(MarketMonitorService.this,ALERTS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setContentIntent(pi).setAutoCancel(true).build();((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(id,n);}}
+ public int onStartCommand(Intent i,int f,int id){return START_STICKY;}public IBinder onBind(Intent i){return null;}public void onDestroy(){if(w!=null){w.stopLoading();w.destroy();w=null;}super.onDestroy();}
+}
