@@ -46,7 +46,7 @@
       let reaction = null;
       for (let k = chosen + 1; k < input.length; k++) {
         const c = input[k];
-        const overlaps = c.high >= bottom && c.low <= top;
+        const overlaps = c.high >= bottom && c.low <= top && c.close >= bottom && c.close <= top;
         const directional = side === "bullish" ? c.close > c.open : c.close < c.open;
         if (overlaps && directional) { reaction = k; break; }
       }
