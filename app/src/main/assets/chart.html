@@ -3,23 +3,23 @@
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#050607;color:#e8edf2;font:14px Arial,sans-serif}
-header{height:54px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #20252b}
+header{height:54px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #20252b} .topControls{display:flex;align-items:center;gap:6px;margin-left:auto} .bottomLeft,.bottomRight{display:flex;align-items:center;gap:7px} footer{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-top:1px solid #20252b} footer button{min-width:42px} #status{font-size:11px;color:#9ba8b5;flex:1;text-align:center}
 button,select,input{background:#141a20;color:#e9eef5;border:1px solid #303943;border-radius:8px;padding:9px;font-size:13px}
 #symbol{font-weight:700;flex:1;text-align:left}#price{padding:10px 12px;color:#aab5c2;font-size:12px}
 #chart{height:calc(100dvh - 125px);width:100%}
-footer{height:48px;display:flex;align-items:center;justify-content:space-around;border-top:1px solid #20252b}
+
 .ema{display:none;position:absolute;z-index:8;top:58px;right:8px;min-width:145px;padding:10px;background:#10161d;border:1px solid #3a4652;border-radius:12px;box-shadow:0 8px 24px #000b}.ema.open{display:grid;gap:10px}.ema label{display:flex;align-items:center;gap:8px;color:#d5dde6;font-size:13px}.ema input{accent-color:#48a7ff}
 #searchBox{display:none;position:absolute;z-index:5;top:55px;left:8px;right:8px;background:#10161d;border:1px solid #3a4652;border-radius:12px;padding:10px;max-height:70vh;overflow:auto}
 #query{width:100%;margin-bottom:8px}.item{padding:11px;border-bottom:1px solid #27303a}
 </style></head><body>
-<header><button id="tf">5m ▾</button><button id="symbol">Loading markets…</button><button id="prev">‹</button><button id="next">›</button><button id="emaToggle" aria-expanded="false">EMA ▾</button></header>
+<header><button id="symbol">Loading markets…</button><div class="topControls"><button id="tf">5m ▾</button><button id="emaToggle" aria-expanded="false">EMA ▾</button></div></header>
 <div id="price">Connecting to Delta Exchange India…</div>
 <div class="ema" id="emaMenu">
 <label><input type="checkbox" data-e="5" checked> EMA 5</label><label><input type="checkbox" data-e="9" checked> EMA 9</label>
 <label><input type="checkbox" data-e="21" checked> EMA 21</label><label><input type="checkbox" data-e="31" checked> EMA 31</label><label><input type="checkbox" data-e="50" checked> EMA 50</label><label><input type="checkbox" data-e="100" checked> EMA 100</label><label><input type="checkbox" data-e="200" checked> EMA 200</label>
 </div>
 <div id="chart"></div>
-<footer><button id="play">▶ Play</button><span id="status">● Connecting</span><button id="refresh">Refresh</button></footer>
+<footer><div class="bottomLeft"><button id="prev">‹ Prev</button><button id="next">Next ›</button></div><span id="status">● Connecting</span><div class="bottomRight"><button id="play">▶ Play</button><button id="pause">Ⅱ Pause</button></div></footer>
 <div id="searchBox"><input id="query" placeholder="Search Delta contracts…"><div id="markets"></div></div>
 <script>
 const API='https://api.india.delta.exchange';const SWITCH_INTERVAL_MS=10_000;let markets=[],index=0,tf='5m',timer=null,chart,series={},candles=[];
@@ -44,6 +44,6 @@ function renderMarkets(q){el('markets').innerHTML='';markets.filter(x=>x.symbol.
 el('query').oninput=e=>renderMarkets(e.target.value);el('prev').onclick=()=>{index=(index-1+markets.length)%markets.length;selectMarket()};el('next').onclick=()=>{index=(index+1)%markets.length;selectMarket()};
 el('tf').onclick=()=>{let a=['1m','5m','10m','30m'];tf=a[(a.indexOf(tf)+1)%a.length];el('tf').textContent=tf+' ▾';loadCandles()};
 document.querySelectorAll('[data-e]').forEach(q=>q.onchange=()=>series[q.dataset.e].applyOptions({visible:q.checked}));el('emaToggle').onclick=()=>{let open=el('emaMenu').classList.toggle('open');el('emaToggle').textContent=open?'EMA ▴':'EMA ▾';el('emaToggle').setAttribute('aria-expanded',String(open))};document.addEventListener('click',e=>{if(!el('emaMenu').contains(e.target)&&e.target!==el('emaToggle')){el('emaMenu').classList.remove('open');el('emaToggle').textContent='EMA ▾';el('emaToggle').setAttribute('aria-expanded','false')}});
-el('refresh').onclick=loadCandles;el('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;el('play').textContent='▶ Play (10s)'}else{timer=setInterval(()=>{index=(index+1)%markets.length;selectMarket()},SWITCH_INTERVAL_MS);el('play').textContent='Ⅱ Pause'}};
+el('play').onclick=()=>{if(!timer){timer=setInterval(()=>{index=(index+1)%markets.length;selectMarket()},SWITCH_INTERVAL_MS);el('play').disabled=true;el('pause').disabled=false}};el('pause').onclick=()=>{if(timer){clearInterval(timer);timer=null}el('play').disabled=false;el('pause').disabled=true};el('pause').disabled=true;
 loadMarkets().catch(e=>{el('status').textContent='● Offline';el('price').textContent=e.message});
 </script></body></html>
