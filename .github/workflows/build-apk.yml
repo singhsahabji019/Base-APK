@@ -33,14 +33,14 @@ jobs:
         run: |
           gradle assembleDebug
           test -s app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk Delta-Base-Alerts-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
       - name: Verify APK signature, package and checksum
         run: |
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.deltabasealerts.app.v2'"
-          sha256sum Delta-Base-Alerts-debug.apk
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.deltabasealerts.app.v3'"
+          sha256sum Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Delta-Base-Alerts-debug
-          path: Delta-Base-Alerts-debug.apk
+          name: Delta-Base-Alerts-v1.0.6-Speed-Order-Fix
+          path: Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
