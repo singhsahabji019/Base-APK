@@ -784,7 +784,7 @@ public final class AutoTradingEngine {
                 "perpetual_futures".equals(p.optString("contract_type")) &&
                 "vanilla".equals(p.optString("notional_type")) &&
                 !p.optBoolean("is_quanto", true) &&
-                !quoteSymbol.isEmpty() && !settleSymbol.isEmpty() &&
+                "USD".equalsIgnoreCase(quoteSymbol) &&
                 ("USD".equalsIgnoreCase(settleSymbol) || "INR".equalsIgnoreCase(settleSymbol));
     }
 
