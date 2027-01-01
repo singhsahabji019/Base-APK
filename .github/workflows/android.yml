@@ -1,4 +1,4 @@
-name: Build Delta Base Alerts v1.0.8 Demo Scanner Diagnostics
+name: Build Delta Base Alerts v1.0.9 Public Demo Catalogue
 on:
   push:
     branches: [ '**' ]
@@ -25,13 +25,13 @@ jobs:
       - name: Build installable debug APK
         run: |
           gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.8-Demo-Scanner-Diagnostics.apk
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.9-Public-Demo-Catalogue.apk
       - name: Verify APK signature
         run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.8-Demo-Scanner-Diagnostics.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.9-Public-Demo-Catalogue.apk
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Delta-Base-Alerts-v1.0.8-Demo-Scanner-Diagnostics
-          path: app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.8-Demo-Scanner-Diagnostics.apk
+          name: Delta-Base-Alerts-v1.0.9-Public-Demo-Catalogue
+          path: app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.9-Public-Demo-Catalogue.apk
           if-no-files-found: error
