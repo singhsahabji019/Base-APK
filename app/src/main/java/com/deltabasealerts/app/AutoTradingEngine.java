@@ -125,7 +125,7 @@ public final class AutoTradingEngine {
             return;
         }
         if (!isEnabled(env)) { diagnostic(env,symbol,timeframe,"AUTO_OFF","Enable "+env.toUpperCase(Locale.US)+" Auto Trading"); return; }
-        if (!isSupportedProduct(product)) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_CONTRACT","Not an operational vanilla perpetual future with matching quote/settlement assets"); return; }
+        if (!isSupportedProduct(product)) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_CONTRACT","Not an operational vanilla perpetual future with supported USD/INR settlement asset"); return; }
         JSONArray zones = event.optJSONArray("zones");
         if (zones == null) { diagnostic(env,symbol,timeframe,"NO_BASE_DATA","No Base Strategy zones were supplied"); return; }
         JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
@@ -147,11 +147,14 @@ public final class AutoTradingEngine {
         // Delta India displays and maintains customer funds in INR, while its derivatives API expresses the wallet and contract notionals in USD at a fixed 85 INR/USD. Size in the API's USD denomination (equivalent to 10% of INR funds).
         double available = findAvailableBalance(wallets, marginAsset);
         if (!Double.isFinite(available) || available <= 0) { diagnostic(env,symbol,timeframe,"NO_SETTLEMENT_BALANCE","No available balance found in settlement asset: "+marginAsset); return; }
+        // Contract notional is USD-denominated for USD linear products; convert INR collateral before sizing.
+        double availableUsd = "INR".equalsIgnoreCase(marginAsset) ? available / 85.0 : ("USD".equalsIgnoreCase(marginAsset) ? available : Double.NaN);
+        if (!Double.isFinite(availableUsd) || availableUsd <= 0) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_MARGIN_ASSET","Cannot safely size contracts using settlement asset "+marginAsset); return; }
         double contractValue = number(product, "contract_value");
         double tick = number(product, "tick_size");
         if (contractValue <= 0 || tick <= 0) { diagnostic(env,symbol,timeframe,"CONTRACT_SPEC_MISSING","Exchange contract_value or tick_size is missing"); return; }
         int sizeLimit = product.optInt("position_size_limit", Integer.MAX_VALUE);
-        long size = calculateContracts(available, close, contractValue, sizeLimit);
+        long size = calculateContracts(availableUsd, close, contractValue, sizeLimit);
         if (size < 1 || size > Integer.MAX_VALUE) { diagnostic(env,symbol,timeframe,"SIZE_BELOW_MINIMUM","10% balance cannot buy one whole contract at 1x; available="+available+" "+marginAsset+", price="+close+", contract_value="+contractValue); return; }
 
         String clientId = clientId(env + "|" + symbol + "|" + timeframe + "|" + side + "|" +
@@ -777,7 +780,8 @@ public final class AutoTradingEngine {
                 "perpetual_futures".equals(p.optString("contract_type")) &&
                 "vanilla".equals(p.optString("notional_type")) &&
                 !p.optBoolean("is_quanto", true) &&
-                !quoteSymbol.isEmpty() && quoteSymbol.equalsIgnoreCase(settleSymbol);
+                !quoteSymbol.isEmpty() && !settleSymbol.isEmpty() &&
+                ("USD".equalsIgnoreCase(settleSymbol) || "INR".equalsIgnoreCase(settleSymbol));
     }
 
     private JSONObject loadState(String key) {
