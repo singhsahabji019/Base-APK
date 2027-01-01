@@ -38,6 +38,14 @@ const service = read("app/src/main/java/com/deltabasealerts/app/MarketMonitorSer
 assert.ok(service.includes("onMarketSnapshot") && service.includes("shouldMonitorAutoTrading"), "Market monitor to engine bridge missing");
 assert.ok(html.includes('id="demoAuto"') && html.includes('id="liveAuto"') && html.includes('id="tradeHistory"'), "Demo/Live controls or history UI missing");
 assert.ok(monitor.includes("MonitorBridge.onMarketSnapshot") && monitor.includes("breakoutTime"), "Completed candle snapshots missing");
+assert.ok(monitor.includes("candleCache") && monitor.includes("SCAN_WORKERS=5"), "Cached higher-concurrency market scan missing");
+assert.ok(monitor.includes("contract_unit_currency:p.contract_unit_currency"), "Contract unit currency must reach the trading engine");
+assert.ok(!monitor.includes("await sleep(250)"), "Per-symbol scanner delay should be removed");
+assert.ok(engine.includes('"USD".equals(quoteSymbol) && "INR".equals(settleSymbol)'), "Delta India USD-quoted/INR-settled contracts must be eligible");
+assert.ok(engine.includes("settlementConversionRate") && engine.includes("quoteToSettlementRate"), "INR settlement conversion must be applied to contract sizing");
+const gradle = read("app/build.gradle");
+assert.ok(gradle.includes("com.deltabasealerts.app.v3") && gradle.includes("versionName '1.0.6'"), "New APK must have unique package/version");
+assert.ok(manifest.includes("v1.0.6 - Speed &amp; Order Fix") || manifest.includes("v1.0.6 - Speed & Order Fix"), "New APK display name missing");
 const api = read("app/src/main/java/com/deltabasealerts/app/DeltaApiClient.java");
 for (const token of ["AndroidKeyStore","AES/GCM/NoPadding","HmacSHA256","cdn-ind.testnet.deltaex.org","api.india.delta.exchange"])
   assert.ok(api.includes(token), "API client security/environment contract missing: " + token);
