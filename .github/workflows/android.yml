@@ -1,7 +1,7 @@
-name: Build Base APK
+name: Build Delta Base Alerts v1.0.6 Speed and Order Fix
 on:
   push:
-    branches: [ main, master ]
+    branches: [ '**' ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,14 +20,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build signed release APK
-        run: gradle assembleRelease
+      - name: Build installable debug APK
+        run: gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
       - name: Verify APK signature
         run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Base-APK-release-test
+          name: Delta-Base-Alerts-v1.0.6-Speed-Order-Fix
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
