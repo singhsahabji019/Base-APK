@@ -62,6 +62,11 @@ public final class AutoTradingEngine {
         return prefs.getString(HISTORY + environment, "[]");
     }
 
+    public boolean hasActiveState(String environment, String symbol, String timeframe) {
+        validateEnvironment(environment);
+        return loadState(stateKey(environment, symbol, timeframe)) != null;
+    }
+
     public void onMarketSnapshot(String json) {
         if (json == null || json.length() > 300000) return;
         WORK.execute(() -> {
@@ -226,7 +231,6 @@ public final class AutoTradingEngine {
                 saveState(key, state);
                 return;
             }
-            state.put("status", "PARTIAL_OPEN");
             state.put("actualPositionSize", signedPosition);
             if (shouldExit(state, candle, zones)) {
                 cancelEntryIfOpen(env, state);
@@ -356,6 +360,7 @@ public final class AutoTradingEngine {
         for (int i = 0; i < zones.length(); i++) {
             JSONObject z = zones.optJSONObject(i);
             if (z == null) continue;
+            if (z.optLong("baseTime", 0) <= state.optLong("signalTime", 0)) continue;
             if ("bullish".equals(side) && "bearish".equals(z.optString("side")) &&
                     z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return true;
             if ("bearish".equals(side) && "bullish".equals(z.optString("side")) &&
