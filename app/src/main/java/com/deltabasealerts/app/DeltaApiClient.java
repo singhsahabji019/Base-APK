@@ -179,6 +179,46 @@ public final class DeltaApiClient {
         return result;
     }
 
+
+    /** Public market catalogue request. Product metadata is public and must not depend on trading credentials. */
+    public static String requestPublic(String environment, String path) throws Exception {
+        validateEnvironment(environment);
+        if (path == null || !path.equals("/v2/products"))
+            throw new IllegalArgumentException("Only the public products catalogue is allowed");
+        HttpURLConnection connection = (HttpURLConnection)new URL(baseUrl(environment) + path).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(15000);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("User-Agent", "DeltaBaseAlerts-Android");
+        int code = connection.getResponseCode();
+        InputStream stream = code >= 200 && code < 400 ? connection.getInputStream() : connection.getErrorStream();
+        StringBuilder response = new StringBuilder();
+        if (stream != null) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) response.append(line);
+            }
+        }
+        connection.disconnect();
+        String result = response.toString();
+        if (code < 200 || code >= 300) throw new IllegalStateException("Demo public products HTTP " + code + ": " + result);
+        JSONObject parsed = new JSONObject(result);
+        if (!parsed.optBoolean("success", false)) throw new IllegalStateException("Demo public products API rejected request: " + result);
+        return result;
+    }
+
+    public static void requestPublicAsync(String environment, String path, Callback callback) {
+        IO.execute(() -> {
+            try {
+                String result = requestPublic(environment, path);
+                if (callback != null) callback.onResult(result, null);
+            } catch (Exception e) {
+                if (callback != null) callback.onResult(null, e.getMessage());
+            }
+        });
+    }
+
     public static void requestAsync(Context context, String environment, String method,
                                     String path, String query, String body, Callback callback) {
         IO.execute(() -> {
