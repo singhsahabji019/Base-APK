@@ -1,0 +1,549 @@
+package com.deltabasealerts.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Delta India perpetual-futures automation.
+ * All order mutations are opt-in per environment; both switches default OFF.
+ * Unknown contract specifications or non-INR settlement are rejected.
+ */
+public final class AutoTradingEngine {
+    private static final String TAG = "DeltaAutoTrading";
+    private static final String PREFS = "delta_auto_trading";
+    private static final String HISTORY = "history_";
+    private static final String STATE = "state_";
+    private static final String ENABLED = "enabled_";
+    private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static volatile AutoTradingEngine instance;
+
+    private final Context app;
+    private final SharedPreferences prefs;
+
+    private AutoTradingEngine(Context context) {
+        app = context.getApplicationContext();
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public static AutoTradingEngine get(Context context) {
+        if (instance == null) synchronized (AutoTradingEngine.class) {
+            if (instance == null) instance = new AutoTradingEngine(context);
+        }
+        return instance;
+    }
+
+    public boolean isEnabled(String environment) {
+        validateEnvironment(environment);
+        return prefs.getBoolean(ENABLED + environment, false);
+    }
+
+    public boolean setEnabled(String environment, boolean enabled) {
+        validateEnvironment(environment);
+        if (enabled && !DeltaApiClient.hasCredentials(app, environment)) return false;
+        prefs.edit().putBoolean(ENABLED + environment, enabled).commit();
+        if (!enabled) WORK.execute(() -> cancelPendingForEnvironment(environment));
+        return true;
+    }
+
+    public String getHistory(String environment) {
+        validateEnvironment(environment);
+        return prefs.getString(HISTORY + environment, "[]");
+    }
+
+    public void onMarketSnapshot(String json) {
+        if (json == null || json.length() > 300000) return;
+        WORK.execute(() -> {
+            try {
+                JSONObject event = new JSONObject(json);
+                String environment = event.optString("environment", "");
+                if (!DeltaApiClient.DEMO.equals(environment) && !DeltaApiClient.LIVE.equals(environment)) return;
+                processSnapshot(environment, event);
+            } catch (Exception e) {
+                Log.w(TAG, "Snapshot rejected: " + safeMessage(e));
+            }
+        });
+    }
+
+    private void processSnapshot(String env, JSONObject event) throws Exception {
+        JSONObject product = event.getJSONObject("product");
+        JSONObject candle = event.getJSONObject("candle");
+        String symbol = product.optString("symbol", "");
+        String timeframe = event.optString("timeframe", "");
+        long candleTime = candle.optLong("time", 0);
+        double close = candle.optDouble("close", Double.NaN);
+        if (symbol.isEmpty() || candleTime <= 0 || !Double.isFinite(close) || close <= 0) return;
+        if (!("10m".equals(timeframe) || "30m".equals(timeframe))) return;
+        int productId = product.optInt("id", 0);
+        if (productId <= 0) return;
+
+        String key = stateKey(env, symbol, timeframe);
+        JSONObject state = loadState(key);
+        if (state != null) {
+            manageExisting(env, key, state, product, candle, event.optJSONArray("zones"), candleTime);
+            return;
+        }
+        if (!isEnabled(env)) return;
+        if (!isSupportedProduct(product)) return;
+        JSONArray zones = event.optJSONArray("zones");
+        if (zones == null) return;
+        JSONObject signal = findEntrySignal(zones);
+        if (signal == null) return;
+        String side = signal.optString("side", "");
+        if (!"bullish".equals(side) && !"bearish".equals(side)) return;
+        double top = signal.optDouble("top", Double.NaN);
+        double bottom = signal.optDouble("bottom", Double.NaN);
+        if (!Double.isFinite(top) || !Double.isFinite(bottom) || top <= bottom) return;
+
+        JSONObject balanceResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/wallet/balances", "", ""));
+        JSONArray wallets = balanceResponse.optJSONArray("result");
+        double available = findInrAvailable(wallets);
+        if (!Double.isFinite(available) || available <= 0) return;
+        double contractValue = number(product, "contract_value");
+        double tick = number(product, "tick_size");
+        if (contractValue <= 0 || tick <= 0) return;
+        double budget = available * 0.10;
+        long size = (long)Math.floor(budget / (close * contractValue));
+        int sizeLimit = product.optInt("position_size_limit", Integer.MAX_VALUE);
+        if (size < 1 || size > sizeLimit || size > Integer.MAX_VALUE) return;
+
+        String clientId = clientId(env + "|" + symbol + "|" + timeframe + "|" + side + "|" +
+                candleTime + "|" + signal.optLong("baseTime", candleTime));
+        JSONObject next = new JSONObject();
+        next.put("environment", env);
+        next.put("symbol", symbol);
+        next.put("timeframe", timeframe);
+        next.put("productId", productId);
+        next.put("side", side);
+        next.put("baseTop", top);
+        next.put("baseBottom", bottom);
+        next.put("baseTime", signal.optLong("baseTime", candleTime));
+        next.put("signalTime", candleTime);
+        next.put("lastCandleTime", candleTime);
+        next.put("entryPrice", close);
+        next.put("entrySize", size);
+        next.put("waitedCandles", 0);
+        next.put("clientOrderId", clientId);
+        next.put("status", "ENTRY_SUBMITTING");
+        saveState(key, next); // Persist before POST; recover by client_order_id after a timeout.
+
+        DeltaApiClient.request(app, env, "POST", "/v2/products/" + productId + "/orders/leverage", "",
+                new JSONObject().put("leverage", 1).toString());
+        JSONObject orderBody = new JSONObject();
+        orderBody.put("product_id", productId);
+        orderBody.put("size", size);
+        orderBody.put("side", "bullish".equals(side) ? "buy" : "sell");
+        orderBody.put("order_type", "limit_order");
+        orderBody.put("limit_price", priceString(close, tick));
+        orderBody.put("time_in_force", "gtc");
+        orderBody.put("post_only", "false");
+        orderBody.put("reduce_only", "false");
+        orderBody.put("client_order_id", clientId);
+        try {
+            JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "POST", "/v2/orders", "", orderBody.toString()));
+            JSONObject order = response.optJSONObject("result");
+            if (order == null) throw new IllegalStateException("Order response missing result");
+            next.put("orderId", order.optLong("id", 0));
+            next.put("status", order.optString("state", "open"));
+            next.put("lastStatus", "Limit entry submitted");
+            saveState(key, next);
+        } catch (Exception postError) {
+            try {
+                JSONObject recovered = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                        "/v2/orders/client_order_id/" + clientId, "", ""));
+                JSONObject order = recovered.optJSONObject("result");
+                if (order != null) {
+                    next.put("orderId", order.optLong("id", 0));
+                    next.put("status", order.optString("state", "open"));
+                    next.put("lastStatus", "Entry recovered by client order ID");
+                    saveState(key, next);
+                    return;
+                }
+            } catch (Exception ignored) { }
+            next.put("status", "ENTRY_UNKNOWN");
+            next.put("lastStatus", "Entry response uncertain; reconciliation required");
+            saveState(key, next);
+            Log.w(TAG, "Entry result uncertain for " + symbol + ": " + safeMessage(postError));
+        }
+    }
+
+    private void manageExisting(String env, String key, JSONObject state, JSONObject product,
+                                JSONObject candle, JSONArray zones, long candleTime) throws Exception {
+        int productId = state.optInt("productId", 0);
+        if (productId <= 0) return;
+        JSONObject position = fetchPosition(env, productId);
+        int signedPosition = position == null ? 0 : position.optInt("size", 0);
+        String status = state.optString("status", "");
+        if ("ENTRY_SUBMITTING".equals(status) || "ENTRY_UNKNOWN".equals(status) ||
+                "open".equals(status) || "pending".equals(status) || "ENTRY_PENDING".equals(status)) {
+            managePendingEntry(env, key, state, product, candle, zones, candleTime, position, signedPosition);
+            return;
+        }
+        if (signedPosition == 0) {
+            if ("EXIT_PENDING".equals(status) || "OPEN".equals(status) || "PARTIAL_OPEN".equals(status)) {
+                finishTrade(env, key, state, position);
+            } else {
+                clearState(key);
+            }
+            return;
+        }
+        String side = state.optString("side", "");
+        if (("bullish".equals(side) && signedPosition < 0) || ("bearish".equals(side) && signedPosition > 0)) {
+            state.put("status", "POSITION_MISMATCH");
+            state.put("lastStatus", "Exchange position direction differs; automation paused for this contract");
+            saveState(key, state);
+            return;
+        }
+        state.put("status", "OPEN");
+        state.put("actualPositionSize", signedPosition);
+        if (shouldExit(state, candle, zones)) {
+            submitMarketExit(env, key, state, product, signedPosition, candleTime);
+        } else {
+            state.put("lastCandleTime", candleTime);
+            state.put("lastStatus", "Position reconciled; exit conditions monitored");
+            saveState(key, state);
+        }
+    }
+
+    private void managePendingEntry(String env, String key, JSONObject state, JSONObject product,
+                                    JSONObject candle, JSONArray zones, long candleTime,
+                                    JSONObject position, int signedPosition) throws Exception {
+        if (signedPosition != 0) {
+            String side = state.optString("side", "");
+            if (("bullish".equals(side) && signedPosition < 0) || ("bearish".equals(side) && signedPosition > 0)) {
+                state.put("status", "POSITION_MISMATCH");
+                saveState(key, state);
+                return;
+            }
+            state.put("status", "PARTIAL_OPEN");
+            state.put("actualPositionSize", signedPosition);
+            if (shouldExit(state, candle, zones)) {
+                cancelEntryIfOpen(env, state);
+                submitMarketExit(env, key, state, product, signedPosition, candleTime);
+                return;
+            }
+        }
+
+        long orderId = state.optLong("orderId", 0);
+        JSONObject order = null;
+        if (orderId > 0) {
+            try {
+                JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/orders/" + orderId, "", ""));
+                order = response.optJSONObject("result");
+            } catch (Exception e) {
+                // Keep persisted state. A temporary network failure must never trigger a duplicate order.
+                state.put("lastStatus", "Order status unavailable; waiting to reconcile");
+                saveState(key, state);
+                return;
+            }
+        } else {
+            String clientId = state.optString("clientOrderId", "");
+            if (!clientId.isEmpty()) {
+                try {
+                    JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                            "/v2/orders/client_order_id/" + clientId, "", ""));
+                    order = response.optJSONObject("result");
+                    if (order != null) {
+                        orderId = order.optLong("id", 0);
+                        state.put("orderId", orderId);
+                    }
+                } catch (Exception e) {
+                    state.put("lastStatus", "Recovering entry by client order ID");
+                    saveState(key, state);
+                    return;
+                }
+            }
+        }
+
+        if (order == null) {
+            if (signedPosition != 0) {
+                state.put("status", "OPEN");
+                saveState(key, state);
+            }
+            return;
+        }
+        String orderState = order.optString("state", "");
+        int unfilled = order.optInt("unfilled_size", 0);
+        if (unfilled <= 0 || "closed".equals(orderState)) {
+            if (signedPosition != 0) {
+                state.put("status", "OPEN");
+                state.put("lastStatus", "Entry fill verified from exchange position");
+                state.put("entryAveragePrice", order.optString("average_fill_price", ""));
+                saveState(key, state);
+            } else {
+                clearState(key);
+            }
+            return;
+        }
+        if ("cancelled".equals(orderState)) {
+            if (signedPosition != 0) {
+                state.put("status", "OPEN");
+                saveState(key, state);
+            } else clearState(key);
+            return;
+        }
+
+        if (!isEnabled(env)) {
+            cancelEntryIfOpen(env, state);
+            if (signedPosition != 0) {
+                state.put("status", "OPEN");
+                state.put("lastStatus", "Entry cancelled after Auto Trading was switched OFF; partial position still managed");
+                saveState(key, state);
+            } else clearState(key);
+            return;
+        }
+
+        if (candleTime <= state.optLong("lastCandleTime", 0)) return;
+        int waited = state.optInt("waitedCandles", 0) + 1;
+        state.put("waitedCandles", waited);
+        state.put("lastCandleTime", candleTime);
+        if (waited >= 3) {
+            cancelEntryIfOpen(env, state);
+            JSONObject after = fetchPosition(env, state.optInt("productId", 0));
+            int afterSize = after == null ? 0 : after.optInt("size", 0);
+            if (afterSize != 0) {
+                state.put("status", "OPEN");
+                state.put("actualPositionSize", afterSize);
+                state.put("lastStatus", "Three completed candles elapsed; unfilled remainder cancelled; filled quantity managed");
+                saveState(key, state);
+            } else {
+                addHistory(env, state, "ENTRY_CANCELLED", "Unfilled after three completed candles", 0, "");
+                clearState(key);
+            }
+            return;
+        }
+        double close = candle.optDouble("close", Double.NaN);
+        double tick = number(product, "tick_size");
+        if (!Double.isFinite(close) || close <= 0 || tick <= 0) {
+            state.put("lastStatus", "Invalid candle or tick size; entry edit skipped");
+            saveState(key, state);
+            return;
+        }
+        JSONObject edit = new JSONObject();
+        edit.put("id", orderId);
+        edit.put("product_id", state.optInt("productId"));
+        edit.put("limit_price", priceString(close, tick));
+        edit.put("size", order.optInt("size", state.optInt("entrySize")));
+        try {
+            DeltaApiClient.request(app, env, "PUT", "/v2/orders", "", edit.toString());
+            state.put("lastStatus", "Entry limit updated after completed candle " + waited + "/3");
+        } catch (Exception e) {
+            state.put("lastStatus", "Entry edit not confirmed; reconciling before next action");
+        }
+        saveState(key, state);
+    }
+
+    private boolean shouldExit(JSONObject state, JSONObject candle, JSONArray zones) {
+        double close = candle.optDouble("close", Double.NaN);
+        double top = state.optDouble("baseTop", Double.NaN);
+        double bottom = state.optDouble("baseBottom", Double.NaN);
+        String side = state.optString("side", "");
+        if (!Double.isFinite(close)) return false;
+        if ("bullish".equals(side) && close < bottom) return true;
+        if ("bearish".equals(side) && close > top) return true;
+        if (zones == null) return false;
+        for (int i = 0; i < zones.length(); i++) {
+            JSONObject z = zones.optJSONObject(i);
+            if (z == null) continue;
+            if ("bullish".equals(side) && "bearish".equals(z.optString("side")) &&
+                    z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return true;
+            if ("bearish".equals(side) && "bullish".equals(z.optString("side")) &&
+                    z.optDouble("top", Double.POSITIVE_INFINITY) < bottom) return true;
+        }
+        return false;
+    }
+
+    private void submitMarketExit(String env, String key, JSONObject state, JSONObject product,
+                                  int signedPosition, long candleTime) throws Exception {
+        if (signedPosition == 0) return;
+        int productId = state.optInt("productId");
+        String exitSide = signedPosition > 0 ? "sell" : "buy";
+        String reason = state.optString("side").equals("bullish") ? "Bullish Base invalidated / Bearish Base above" :
+                "Bearish Base invalidated / Bullish Base below";
+        String client = clientId("exit|" + env + "|" + productId + "|" + state.optString("signalTime") + "|" + candleTime);
+        JSONObject body = new JSONObject();
+        body.put("product_id", productId);
+        body.put("size", Math.abs(signedPosition));
+        body.put("side", exitSide);
+        body.put("order_type", "market_order");
+        body.put("reduce_only", "true");
+        body.put("client_order_id", client);
+        state.put("status", "EXIT_PENDING");
+        state.put("exitReason", reason);
+        state.put("lastExitAttemptCandle", candleTime);
+        state.put("exitClientOrderId", client);
+        saveState(key, state);
+        try {
+            JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "POST", "/v2/orders", "", body.toString()));
+            JSONObject order = response.optJSONObject("result");
+            if (order != null) state.put("exitOrderId", order.optLong("id", 0));
+            state.put("lastStatus", "Reduce-only Market Exit submitted; fill verification pending");
+            saveState(key, state);
+        } catch (Exception e) {
+            state.put("lastStatus", "Market Exit response uncertain; position reconciliation required");
+            saveState(key, state);
+            Log.w(TAG, "Exit response uncertain: " + safeMessage(e));
+        }
+    }
+
+    private void cancelEntryIfOpen(String env, JSONObject state) {
+        long id = state.optLong("orderId", 0);
+        if (id <= 0) return;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("id", id);
+            body.put("product_id", state.optInt("productId"));
+            DeltaApiClient.request(app, env, "DELETE", "/v2/orders", "", body.toString());
+        } catch (Exception e) {
+            Log.w(TAG, "Entry cancel not confirmed: " + safeMessage(e));
+        }
+    }
+
+    private void cancelPendingForEnvironment(String env) {
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith(STATE + env + "_")) continue;
+            JSONObject state = loadState(key);
+            if (state == null) continue;
+            String status = state.optString("status", "");
+            if (status.startsWith("ENTRY_") || "open".equals(status) || "pending".equals(status)) {
+                cancelEntryIfOpen(env, state);
+                try {
+                    JSONObject pos = fetchPosition(env, state.optInt("productId"));
+                    int size = pos == null ? 0 : pos.optInt("size", 0);
+                    if (size != 0) {
+                        state.put("status", "OPEN");
+                        state.put("lastStatus", "Entry cancelled on disable; existing position remains under exit management");
+                        saveState(key, state);
+                    } else {
+                        addHistory(env, state, "ENTRY_CANCELLED", "Auto Trading switched OFF", 0, "");
+                        clearState(key);
+                    }
+                } catch (Exception e) {
+                    state.put("lastStatus", "Auto Trading OFF; entry cancellation/position check pending");
+                    saveState(key, state);
+                }
+            }
+        }
+    }
+
+    private JSONObject fetchPosition(String env, int productId) throws Exception {
+        JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                "/v2/positions", "product_id=" + productId, ""));
+        JSONArray rows = response.optJSONArray("result");
+        if (rows == null) return null;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject p = rows.optJSONObject(i);
+            if (p != null && p.optInt("product_id", -1) == productId && p.optInt("size", 0) != 0) return p;
+        }
+        return null;
+    }
+
+    private void finishTrade(String env, String key, JSONObject state, JSONObject position) {
+        try {
+            addHistory(env, state, "CLOSED", state.optString("exitReason", "Position closed externally"),
+                    position == null ? 0 : position.optDouble("realized_pnl", 0),
+                    state.optString("exitOrderId", ""));
+            clearState(key);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not archive trade: " + safeMessage(e));
+        }
+    }
+
+    private void addHistory(String env, JSONObject state, String result, String reason, double pnl, String exitOrder) throws Exception {
+        JSONArray old = new JSONArray(prefs.getString(HISTORY + env, "[]"));
+        JSONArray next = new JSONArray();
+        JSONObject row = new JSONObject();
+        row.put("symbol", state.optString("symbol"));
+        row.put("timeframe", state.optString("timeframe"));
+        row.put("side", state.optString("side"));
+        row.put("entryTime", state.optLong("signalTime"));
+        row.put("entryPrice", state.optDouble("entryAveragePrice", state.optDouble("entryPrice", 0)));
+        row.put("entryOrderId", state.optLong("orderId", 0));
+        row.put("exitTime", System.currentTimeMillis());
+        row.put("exitOrderId", exitOrder);
+        row.put("result", result);
+        row.put("reason", reason);
+        row.put("realizedPnl", pnl);
+        row.put("stopLossLevel", "bullish".equals(state.optString("side")) ?
+                state.optDouble("baseBottom", 0) : state.optDouble("baseTop", 0));
+        for (int i = Math.max(0, old.length() - 98); i < old.length(); i++) next.put(old.get(i));
+        next.put(row);
+        prefs.edit().putString(HISTORY + env, next.toString()).commit();
+    }
+
+    private JSONObject findEntrySignal(JSONArray zones) {
+        for (int i = 0; i < zones.length(); i++) {
+            JSONObject z = zones.optJSONObject(i);
+            if (z != null && z.optInt("reactionIndex", -1) >= 0) return z;
+        }
+        return null;
+    }
+
+    private double findInrAvailable(JSONArray wallets) {
+        if (wallets == null) return Double.NaN;
+        for (int i = 0; i < wallets.length(); i++) {
+            JSONObject w = wallets.optJSONObject(i);
+            if (w != null && "INR".equalsIgnoreCase(w.optString("asset_symbol", "")))
+                return w.optDouble("available_balance", Double.NaN);
+        }
+        return Double.NaN;
+    }
+
+    private boolean isSupportedProduct(JSONObject p) {
+        JSONObject quote = p.optJSONObject("quoting_asset");
+        JSONObject settle = p.optJSONObject("settling_asset");
+        return p.optInt("id", 0) > 0 &&
+                "live".equals(p.optString("state")) &&
+                "operational".equals(p.optString("trading_status")) &&
+                "perpetual_futures".equals(p.optString("contract_type")) &&
+                "vanilla".equals(p.optString("notional_type")) &&
+                !p.optBoolean("is_quanto", true) &&
+                quote != null && settle != null &&
+                "INR".equalsIgnoreCase(quote.optString("symbol")) &&
+                "INR".equalsIgnoreCase(settle.optString("symbol"));
+    }
+
+    private JSONObject loadState(String key) {
+        String raw = prefs.getString(key, null);
+        if (raw == null) return null;
+        try { return new JSONObject(raw); } catch (Exception e) { return null; }
+    }
+    private void saveState(String key, JSONObject state) { prefs.edit().putString(key, state.toString()).commit(); }
+    private void clearState(String key) { prefs.edit().remove(key).commit(); }
+    private String stateKey(String env, String symbol, String tf) {
+        return STATE + env + "_" + symbol.replaceAll("[^A-Za-z0-9_-]", "_") + "_" + tf;
+    }
+    private static double number(JSONObject object, String field) {
+        try { return Double.parseDouble(object.optString(field, "NaN")); }
+        catch (Exception e) { return Double.NaN; }
+    }
+    private static String priceString(double price, double tick) {
+        BigDecimal p = BigDecimal.valueOf(price), t = BigDecimal.valueOf(tick);
+        return p.divide(t, 0, RoundingMode.HALF_UP).multiply(t).stripTrailingZeros().toPlainString();
+    }
+    private static String clientId(String raw) throws Exception {
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 16; i++) b.append(String.format(Locale.US, "%02x", hash[i] & 0xff));
+        return b.toString();
+    }
+    private static void validateEnvironment(String env) {
+        if (!DeltaApiClient.DEMO.equals(env) && !DeltaApiClient.LIVE.equals(env))
+            throw new IllegalArgumentException("Unknown trading environment");
+    }
+    private static String safeMessage(Exception e) {
+        String m = e.getMessage();
+        return m == null ? e.getClass().getSimpleName() : m.replaceAll("(?i)(api.?key|signature|secret)[^, ]*", "[redacted]");
+    }
+}
