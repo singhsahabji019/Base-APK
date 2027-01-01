@@ -11,7 +11,7 @@
   <input id="apiKey" type="text" autocomplete="off" placeholder="Delta API Key">
   <input id="apiSecret" type="password" autocomplete="new-password" placeholder="Delta API Secret">
   <div class="apiActions"><button id="saveApi">Save Securely</button><button id="checkApi">Check Account</button><button id="clearApi">Clear</button></div>
-  <div id="apiResult" class="status">Credentials are stored encrypted on this device. Auto Trading is not active in this build.</div>
+  <div id="apiResult" class="status">Credentials are encrypted on this device. Demo and Live Auto Trading default OFF. Use separate environment API keys with Trading permission and an allowed IP; never paste keys into chat.</div>
 </section>
 <script>
 const API='https://api.india.delta.exchange';let products=[],idx=0,tf='5m',timer=null,playing=true,emaOn=false,flipOn=false,chart,series,emaSeries,bars=[],zoneLines=[],lastAlertKey='',currentZone=null;const $=id=>document.getElementById(id);const setStatus=t=>$('status').textContent=t;
