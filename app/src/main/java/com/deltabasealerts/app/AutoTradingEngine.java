@@ -189,8 +189,8 @@ public final class AutoTradingEngine {
         orderBody.put("order_type", "limit_order");
         orderBody.put("limit_price", priceString(close, tick));
         orderBody.put("time_in_force", "gtc");
-        orderBody.put("post_only", "false");
-        orderBody.put("reduce_only", "false");
+        orderBody.put("post_only", false);
+        orderBody.put("reduce_only", false);
         orderBody.put("client_order_id", clientId);
         try {
             JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "POST", "/v2/orders", "", orderBody.toString()));
@@ -501,7 +501,7 @@ public final class AutoTradingEngine {
         body.put("size", Math.abs(signedPosition));
         body.put("side", exitSide);
         body.put("order_type", "market_order");
-        body.put("reduce_only", "true");
+        body.put("reduce_only", true);
         body.put("client_order_id", client);
         state.put("status", "EXIT_PENDING");
         state.put("exitReason", reason);
