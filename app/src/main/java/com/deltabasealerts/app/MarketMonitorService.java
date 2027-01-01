@@ -70,9 +70,10 @@ public class MarketMonitorService extends Service {
             AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
         }
         @JavascriptInterface public void reportScanStatus(int products, int errors) {
-            getSharedPreferences("market_monitor", MODE_PRIVATE).edit()
-                .putInt("products", products).putInt("errors", errors)
-                .putLong("updatedAt", System.currentTimeMillis()).apply();
+            org.json.JSONObject status = new org.json.JSONObject();
+            try { status.put("products", products); status.put("errors", errors); status.put("updatedAt", System.currentTimeMillis()); }
+            catch (Exception ignored) { }
+            getSharedPreferences("market_monitor", MODE_PRIVATE).edit().putString("scan_status", status.toString()).apply();
         }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
