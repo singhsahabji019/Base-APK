@@ -224,15 +224,19 @@ public final class AutoTradingEngine {
             return;
         }
         state.put("actualPositionSize", signedPosition);
+        state.put("entryAveragePrice", position.optString("entry_price", state.optString("entryAveragePrice", "")));
+        long actualEntryTime = parseExchangeTime(position.optString("created_at", ""));
+        if (actualEntryTime > 0) state.put("actualEntryTime", actualEntryTime);
         if ("EXIT_PENDING".equals(status)) {
             if (candleTime > state.optLong("lastExitAttemptCandle", 0))
-                submitMarketExit(env, key, state, product, signedPosition, candleTime);
+                submitMarketExit(env, key, state, product, signedPosition, candleTime, state.optString("exitReason", "Exit retry"));
             else saveState(key, state);
             return;
         }
         state.put("status", "OPEN");
-        if (shouldExit(state, candle, zones)) {
-            submitMarketExit(env, key, state, product, signedPosition, candleTime);
+        String reason = exitReason(state, candle, zones);
+        if (reason != null) {
+            submitMarketExit(env, key, state, product, signedPosition, candleTime, reason);
         } else {
             state.put("lastCandleTime", candleTime);
             state.put("lastStatus", "Position reconciled; exit conditions monitored");
@@ -251,13 +255,17 @@ public final class AutoTradingEngine {
                 return;
             }
             state.put("actualPositionSize", signedPosition);
-            if (shouldExit(state, candle, zones)) {
+            state.put("entryAveragePrice", position.optString("entry_price", state.optString("entryAveragePrice", "")));
+            long actualEntryTime = parseExchangeTime(position.optString("created_at", ""));
+            if (actualEntryTime > 0) state.put("actualEntryTime", actualEntryTime);
+            String exitReason = exitReason(state, candle, zones);
+            if (exitReason != null) {
                 if (!cancelEntryIfOpen(env, state)) {
                     state.put("lastStatus", "Exit condition met; cancelling remaining entry quantity before market exit");
                     saveState(key, state);
                     return;
                 }
-                submitMarketExit(env, key, state, product, signedPosition, candleTime);
+                submitMarketExit(env, key, state, product, signedPosition, candleTime, exitReason);
                 return;
             }
         }
@@ -384,34 +392,32 @@ public final class AutoTradingEngine {
         saveState(key, state);
     }
 
-    private boolean shouldExit(JSONObject state, JSONObject candle, JSONArray zones) {
+    private String exitReason(JSONObject state, JSONObject candle, JSONArray zones) {
         double close = candle.optDouble("close", Double.NaN);
         double top = state.optDouble("baseTop", Double.NaN);
         double bottom = state.optDouble("baseBottom", Double.NaN);
         String side = state.optString("side", "");
-        if (!Double.isFinite(close)) return false;
-        if ("bullish".equals(side) && close < bottom) return true;
-        if ("bearish".equals(side) && close > top) return true;
-        if (zones == null) return false;
+        if (!Double.isFinite(close)) return null;
+        if ("bullish".equals(side) && close < bottom) return "STOP_LOSS: candle closed below the entry Bullish Base low";
+        if ("bearish".equals(side) && close > top) return "STOP_LOSS: candle closed above the entry Bearish Base high";
+        if (zones == null) return null;
         for (int i = 0; i < zones.length(); i++) {
             JSONObject z = zones.optJSONObject(i);
             if (z == null) continue;
             if (z.optLong("breakoutTime", 0) <= state.optLong("signalTime", 0)) continue;
             if ("bullish".equals(side) && "bearish".equals(z.optString("side")) &&
-                    z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return true;
+                    z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return "PROFIT_BOOKING: a Bearish Base formed above the entry Bullish Base";
             if ("bearish".equals(side) && "bullish".equals(z.optString("side")) &&
-                    z.optDouble("top", Double.POSITIVE_INFINITY) < bottom) return true;
+                    z.optDouble("top", Double.POSITIVE_INFINITY) < bottom) return "PROFIT_BOOKING: a Bullish Base formed below the entry Bearish Base";
         }
-        return false;
+        return null;
     }
 
     private void submitMarketExit(String env, String key, JSONObject state, JSONObject product,
-                                  int signedPosition, long candleTime) throws Exception {
+                                  int signedPosition, long candleTime, String reason) throws Exception {
         if (signedPosition == 0) return;
         int productId = state.optInt("productId");
         String exitSide = signedPosition > 0 ? "sell" : "buy";
-        String reason = state.optString("side").equals("bullish") ? "Bullish Base invalidated / Bearish Base above" :
-                "Bearish Base invalidated / Bullish Base below";
         String client = clientId("exit|" + env + "|" + productId + "|" + state.optString("signalTime") + "|" + candleTime);
         JSONObject body = new JSONObject();
         body.put("product_id", productId);
@@ -586,7 +592,7 @@ public final class AutoTradingEngine {
         row.put("symbol", state.optString("symbol"));
         row.put("timeframe", state.optString("timeframe"));
         row.put("side", state.optString("side"));
-        row.put("entryTime", state.optLong("signalTime"));
+        row.put("entryTime", state.optLong("actualEntryTime", state.optLong("signalTime")));
         row.put("entryPrice", state.optDouble("entryAveragePrice", state.optDouble("entryPrice", 0)));
         row.put("entryOrderId", state.optLong("orderId", 0));
         row.put("exitTime", System.currentTimeMillis() / 1000L);
@@ -644,6 +650,11 @@ public final class AutoTradingEngine {
     private void clearState(String key) { prefs.edit().remove(key).commit(); }
     private String stateKey(String env, String symbol, String tf) {
         return STATE + env + "_" + symbol.replaceAll("[^A-Za-z0-9_-]", "_") + "_" + tf;
+    }
+    private static long parseExchangeTime(String value) {
+        if (value == null || value.isEmpty()) return 0;
+        try { return java.time.Instant.parse(value).getEpochSecond(); }
+        catch (Exception e) { return 0; }
     }
     private static double number(JSONObject object, String field) {
         try { return Double.parseDouble(object.optString(field, "NaN")); }
