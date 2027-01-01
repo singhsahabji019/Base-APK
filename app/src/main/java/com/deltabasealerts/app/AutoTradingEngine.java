@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 /**
  * Delta India perpetual-futures automation.
  * All order mutations are opt-in per environment; both switches default OFF.
- * Unknown contract specifications and mismatched quote/settlement currencies are rejected.
+ * Unknown contract specifications and unsupported settlement assets are rejected.
  */
 public final class AutoTradingEngine {
     private static final String TAG = "DeltaAutoTrading";
