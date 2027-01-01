@@ -61,6 +61,18 @@ public final class AutoTradingEngine {
         validateEnvironment(environment);
         return prefs.getString(HISTORY + environment, "[]");
     }
+    public String getDiagnostics(String environment) {
+        validateEnvironment(environment);
+        return prefs.getString("diagnostics_" + environment, "{\\"stage\\":\\"WAITING\\",\\"detail\\":\\"Waiting for the next 10m/30m market scan\\"}");
+    }
+    private void diagnostic(String env, String symbol, String timeframe, String stage, String detail) {
+        try {
+            JSONObject d = new JSONObject();
+            d.put("environment", env); d.put("symbol", symbol); d.put("timeframe", timeframe);
+            d.put("stage", stage); d.put("detail", detail); d.put("updatedAt", System.currentTimeMillis());
+            prefs.edit().putString("diagnostics_" + env, d.toString()).apply();
+        } catch (Exception ignored) { }
+    }
 
     public boolean hasActiveState(String environment, String symbol, String timeframe) {
         validateEnvironment(environment);
@@ -96,46 +108,46 @@ public final class AutoTradingEngine {
         String timeframe = event.optString("timeframe", "");
         long candleTime = candle.optLong("time", 0);
         double close = candle.optDouble("close", Double.NaN);
-        if (symbol.isEmpty() || candleTime <= 0 || !Double.isFinite(close) || close <= 0) return;
-        if (!("10m".equals(timeframe) || "30m".equals(timeframe))) return;
+        if (symbol.isEmpty() || candleTime <= 0 || !Double.isFinite(close) || close <= 0) { diagnostic(env,symbol,timeframe,"DATA_INVALID","Product/candle data is incomplete"); return; }
+        if (!("10m".equals(timeframe) || "30m".equals(timeframe))) { diagnostic(env,symbol,timeframe,"TIMEFRAME_SKIPPED","Auto Trading scans only 10m and 30m"); return; }
         int productId = product.optInt("id", 0);
-        if (productId <= 0) return;
-
+        if (productId <= 0) { diagnostic(env,symbol,timeframe,"PRODUCT_INVALID","Exchange product ID is missing"); return; }
+        diagnostic(env,symbol,timeframe,"SCANNING","Checking closed candle, Base reaction and account rules");
         String key = stateKey(env, symbol, timeframe);
         JSONObject state = loadState(key);
         if (state != null) {
             manageExisting(env, key, state, product, candle, event.optJSONArray("zones"), candleTime);
             return;
         }
-        if (!isEnabled(env)) return;
-        if (!isSupportedProduct(product)) return;
+        if (!isEnabled(env)) { diagnostic(env,symbol,timeframe,"AUTO_OFF","Enable "+env.toUpperCase(Locale.US)+" Auto Trading"); return; }
+        if (!isSupportedProduct(product)) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_CONTRACT","Not an operational vanilla perpetual future with matching quote/settlement assets"); return; }
         JSONArray zones = event.optJSONArray("zones");
-        if (zones == null) return;
+        if (zones == null) { diagnostic(env,symbol,timeframe,"NO_BASE_DATA","No Base Strategy zones were supplied"); return; }
         JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
-        if (signal == null) return;
-        if (hasAnyStateForProduct(env, productId)) return;
+        if (signal == null) { diagnostic(env,symbol,timeframe,"NO_ENTRY_SIGNAL","No qualifying closed reaction candle inside the Base zone on this 10m/30m candle"); return; }
+        if (hasAnyStateForProduct(env, productId)) { diagnostic(env,symbol,timeframe,"EXISTING_TRADE","A tracked trade already exists for this product"); return; }
         // Never take over a manually opened position or an unrelated open order.
         JSONObject existingPosition = fetchPosition(env, productId);
-        if (existingPosition != null && existingPosition.optInt("size", 0) != 0) return;
-        if (hasOpenOrders(env, productId)) return;
+        if (existingPosition != null && existingPosition.optInt("size", 0) != 0) { diagnostic(env,symbol,timeframe,"EXISTING_POSITION","Manual/existing exchange position detected; not taking over"); return; }
+        if (hasOpenOrders(env, productId)) { diagnostic(env,symbol,timeframe,"EXISTING_ORDER","An unrelated open order exists for this product"); return; }
         String side = signal.optString("side", "");
-        if (!"bullish".equals(side) && !"bearish".equals(side)) return;
+        if (!"bullish".equals(side) && !"bearish".equals(side)) { diagnostic(env,symbol,timeframe,"INVALID_SIDE","Signal direction is invalid"); return; }
         double top = signal.optDouble("top", Double.NaN);
         double bottom = signal.optDouble("bottom", Double.NaN);
-        if (!Double.isFinite(top) || !Double.isFinite(bottom) || top <= bottom) return;
+        if (!Double.isFinite(top) || !Double.isFinite(bottom) || top <= bottom) { diagnostic(env,symbol,timeframe,"INVALID_BASE","Base zone price range is invalid"); return; }
 
         JSONObject balanceResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/wallet/balances", "", ""));
         JSONArray wallets = balanceResponse.optJSONArray("result");
         String marginAsset = product.optJSONObject("settling_asset") == null ? "" : product.optJSONObject("settling_asset").optString("symbol", "");
         // Delta India displays and maintains customer funds in INR, while its derivatives API expresses the wallet and contract notionals in USD at a fixed 85 INR/USD. Size in the API's USD denomination (equivalent to 10% of INR funds).
         double available = findAvailableBalance(wallets, marginAsset);
-        if (!Double.isFinite(available) || available <= 0) return;
+        if (!Double.isFinite(available) || available <= 0) { diagnostic(env,symbol,timeframe,"NO_SETTLEMENT_BALANCE","No available balance found in settlement asset: "+marginAsset); return; }
         double contractValue = number(product, "contract_value");
         double tick = number(product, "tick_size");
-        if (contractValue <= 0 || tick <= 0) return;
+        if (contractValue <= 0 || tick <= 0) { diagnostic(env,symbol,timeframe,"CONTRACT_SPEC_MISSING","Exchange contract_value or tick_size is missing"); return; }
         int sizeLimit = product.optInt("position_size_limit", Integer.MAX_VALUE);
         long size = calculateContracts(available, close, contractValue, sizeLimit);
-        if (size < 1 || size > Integer.MAX_VALUE) return;
+        if (size < 1 || size > Integer.MAX_VALUE) { diagnostic(env,symbol,timeframe,"SIZE_BELOW_MINIMUM","10% balance cannot buy one whole contract at 1x; available="+available+" "+marginAsset+", price="+close+", contract_value="+contractValue); return; }
 
         String clientId = clientId(env + "|" + symbol + "|" + timeframe + "|" + side + "|" +
                 candleTime + "|" + signal.optLong("baseTime", candleTime));
@@ -162,6 +174,7 @@ public final class AutoTradingEngine {
                     new JSONObject().put("leverage", 1).toString());
         } catch (Exception leverageError) {
             clearState(key);
+            diagnostic(env,symbol,timeframe,"LEVERAGE_REJECTED","Exchange rejected 1x leverage: "+safeMessage(leverageError));
             throw leverageError;
         }
         JSONObject orderBody = new JSONObject();
@@ -183,10 +196,12 @@ public final class AutoTradingEngine {
             next.put("entryOrderStatus", order.optString("state", "open"));
             next.put("lastStatus", "Limit entry submitted");
             saveState(key, next);
+            diagnostic(env,symbol,timeframe,"ORDER_ACCEPTED","Exchange accepted "+("bullish".equals(side)?"BUY":"SELL")+" LIMIT order. Order ID: "+order.optLong("id",0)+", size: "+size+", price: "+priceString(close,tick));
         } catch (Exception postError) {
             if (isDefinitiveRejection(postError)) {
                 clearState(key);
                 Log.w(TAG, "Entry order rejected by exchange: " + safeMessage(postError));
+                diagnostic(env,symbol,timeframe,"ORDER_REJECTED","Exchange rejected "+("bullish".equals(side)?"BUY":"SELL")+" order: "+safeMessage(postError));
                 return;
             }
             try {
@@ -204,6 +219,7 @@ public final class AutoTradingEngine {
             next.put("status", "ENTRY_UNKNOWN");
             next.put("lastStatus", "Entry response uncertain; reconciliation required");
             saveState(key, next);
+            diagnostic(env,symbol,timeframe,"ORDER_UNKNOWN","Order uncertain; duplicate prevented and reconciliation pending: "+safeMessage(postError));
             Log.w(TAG, "Entry result uncertain for " + symbol + ": " + safeMessage(postError));
         }
     }
