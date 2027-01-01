@@ -66,10 +66,20 @@ public class MarketMonitorService extends Service {
                 return engine.isEnabled(environment) || engine.hasActiveState(environment, symbol, timeframe);
             } catch (Exception e) { return false; }
         }
+        @JavascriptInterface public boolean hasDemoTradingCredentials() {
+            return DeltaApiClient.hasCredentials(getApplicationContext(), DeltaApiClient.DEMO);
+        }
         @JavascriptInterface public void loadTradingProducts(String environment) {
-            if (!DeltaApiClient.DEMO.equals(environment) ||
-                    !DeltaApiClient.hasCredentials(getApplicationContext(), environment)) return;
+            if (!DeltaApiClient.DEMO.equals(environment)) return;
+            if (!DeltaApiClient.hasCredentials(getApplicationContext(), environment)) {
+                deliverTradingProducts(environment, null, "Demo API credentials not configured");
+                return;
+            }
             DeltaApiClient.requestAsync(getApplicationContext(), environment, "GET", "/v2/products", "", "", (json, error) -> {
+                deliverTradingProducts(environment, json, error);
+            });
+        }
+        private void deliverTradingProducts(String environment, String json, String error) {
                 if (monitor == null) return;
                 String env = org.json.JSONObject.quote(environment);
                 String payload = json == null ? "null" : org.json.JSONObject.quote(json);
@@ -77,14 +87,13 @@ public class MarketMonitorService extends Service {
                 monitor.post(() -> {
                     if (monitor != null) monitor.evaluateJavascript("window.onTradingProducts && window.onTradingProducts(" + env + "," + payload + "," + err + ")", null);
                 });
-            });
         }
         @JavascriptInterface public void onMarketSnapshot(String payload) {
             AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
         }
-        @JavascriptInterface public void reportScanStatus(int products, int tradingProducts, int errors) {
+        @JavascriptInterface public void reportScanStatus(int products, int tradingProducts, int errors, String demoError) {
             org.json.JSONObject status = new org.json.JSONObject();
-            try { status.put("liveNotificationProducts", products); status.put("demoTradingProducts", tradingProducts); status.put("errors", errors); status.put("updatedAt", System.currentTimeMillis()); }
+            try { status.put("liveNotificationProducts", products); status.put("demoTradingProducts", tradingProducts); status.put("products", tradingProducts); status.put("errors", errors); status.put("demoError", demoError == null ? "" : demoError); status.put("updatedAt", System.currentTimeMillis()); }
             catch (Exception ignored) { }
             getSharedPreferences("market_monitor", MODE_PRIVATE).edit().putString("scan_status", status.toString()).apply();
         }
