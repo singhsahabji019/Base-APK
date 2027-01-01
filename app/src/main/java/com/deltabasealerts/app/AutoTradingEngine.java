@@ -228,9 +228,14 @@ public final class AutoTradingEngine {
         long actualEntryTime = parseExchangeTime(position.optString("created_at", ""));
         if (actualEntryTime > 0) state.put("actualEntryTime", actualEntryTime);
         if ("EXIT_PENDING".equals(status)) {
-            if (candleTime > state.optLong("lastExitAttemptCandle", 0))
-                submitMarketExit(env, key, state, product, signedPosition, candleTime, state.optString("exitReason", "Exit retry"));
-            else saveState(key, state);
+            if (candleTime > state.optLong("lastExitAttemptCandle", 0)) {
+                if (!exitOrderOpenOrUnknown(env, state))
+                    submitMarketExit(env, key, state, product, signedPosition, candleTime, state.optString("exitReason", "Exit retry"));
+                else {
+                    state.put("lastStatus", "Waiting for prior reduce-only market exit to reconcile");
+                    saveState(key, state);
+                }
+            } else saveState(key, state);
             return;
         }
         state.put("status", "OPEN");
@@ -575,6 +580,18 @@ public final class AutoTradingEngine {
         try {
             double pnl = Double.NaN;
             long exitId = state.optLong("exitOrderId", 0);
+            if (exitId <= 0 && !state.optString("exitClientOrderId", "").isEmpty()) {
+                try {
+                    JSONObject recovered = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                            "/v2/orders/client_order_id/" + state.optString("exitClientOrderId"), "", ""));
+                    JSONObject found = recovered.optJSONObject("result");
+                    if (found != null) {
+                        exitId = found.optLong("id", 0);
+                        state.put("exitOrderId", exitId);
+                        state.put("exitAveragePrice", found.optString("average_fill_price", ""));
+                    }
+                } catch (Exception ignored) { }
+            }
             if (exitId > 0) {
                 try {
                     JSONObject orderResponse = new JSONObject(DeltaApiClient.request(app, env, "GET",
