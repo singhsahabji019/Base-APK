@@ -462,8 +462,10 @@ public final class AutoTradingEngine {
                         clearState(key);
                     }
                 } catch (Exception e) {
-                    state.put("lastStatus", "Auto Trading OFF; entry cancellation/position check pending");
-                    saveState(key, state);
+                    try {
+                        state.put("lastStatus", "Auto Trading OFF; entry cancellation/position check pending");
+                        saveState(key, state);
+                    } catch (Exception ignored) { }
                 }
             }
         }
