@@ -215,8 +215,14 @@ public final class AutoTradingEngine {
             saveState(key, state);
             return;
         }
-        state.put("status", "OPEN");
         state.put("actualPositionSize", signedPosition);
+        if ("EXIT_PENDING".equals(status)) {
+            if (candleTime > state.optLong("lastExitAttemptCandle", 0))
+                submitMarketExit(env, key, state, product, signedPosition, candleTime);
+            else saveState(key, state);
+            return;
+        }
+        state.put("status", "OPEN");
         if (shouldExit(state, candle, zones)) {
             submitMarketExit(env, key, state, product, signedPosition, candleTime);
         } else {
@@ -277,7 +283,9 @@ public final class AutoTradingEngine {
 
         if (order == null) {
             if (signedPosition != 0) {
+                cancelEntryIfOpen(env, state);
                 state.put("status", "OPEN");
+                state.put("lastStatus", "Position detected; any recoverable remainder cancellation requested");
                 saveState(key, state);
             }
             return;
@@ -412,8 +420,19 @@ public final class AutoTradingEngine {
 
     private void cancelEntryIfOpen(String env, JSONObject state) {
         long id = state.optLong("orderId", 0);
-        if (id <= 0) return;
         try {
+            if (id <= 0) {
+                String client = state.optString("clientOrderId", "");
+                if (client.isEmpty()) return;
+                JSONObject lookup = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                        "/v2/orders/client_order_id/" + client, "", ""));
+                JSONObject found = lookup.optJSONObject("result");
+                if (found == null) return;
+                id = found.optLong("id", 0);
+                state.put("orderId", id);
+                saveState(stateKey(env, state.optString("symbol"), state.optString("timeframe")), state);
+            }
+            if (id <= 0) return;
             JSONObject body = new JSONObject();
             body.put("id", id);
             body.put("product_id", state.optInt("productId"));
