@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 public class AutoTradingEngineTest {
     @Test public void sizesPositionAtTenPercentAvailableBalanceAtOneX() {
         // 10% of INR 10,000 = INR 1,000; each contract notional = 2 INR.
-        assertEquals(500L, AutoTradingEngine.calculateContracts(10000, 2000, 0.001, 10000));
+        assertEquals(5L, AutoTradingEngine.calculateContracts(10000, 2000, 0.001, 85, 10000));
     }
 
     @Test public void readsAvailableBalanceFromProductSettlementCurrency() throws Exception {
@@ -23,16 +23,30 @@ public class AutoTradingEngineTest {
                 .put("id", 123).put("state", "live").put("trading_status", "operational")
                 .put("contract_type", "perpetual_futures").put("notional_type", "vanilla")
                 .put("is_quanto", false)
+                .put("contract_unit_currency", "BTC").put("contract_value", "0.001").put("tick_size", "0.5")
                 .put("quoting_asset", new org.json.JSONObject().put("symbol", "USD"))
                 .put("settling_asset", new org.json.JSONObject().put("symbol", "USD"));
         assertTrue(AutoTradingEngine.isSupportedProduct(product));
     }
 
-    @Test public void rejectsMismatchedOrQuantoProducts() throws Exception {
+    @Test public void acceptsDeltaIndiaUsdQuotedInrSettledPerpetualProducts() throws Exception {
+        org.json.JSONObject product = new org.json.JSONObject()
+                .put("id", 27).put("state", "live").put("trading_status", "operational")
+                .put("contract_type", "perpetual_futures").put("notional_type", "vanilla")
+                .put("is_quanto", false).put("contract_unit_currency", "BTC")
+                .put("contract_value", "0.001").put("tick_size", "0.5")
+                .put("quoting_asset", new org.json.JSONObject().put("symbol", "USD"))
+                .put("settling_asset", new org.json.JSONObject().put("symbol", "INR"));
+        assertTrue(AutoTradingEngine.isSupportedProduct(product));
+        assertEquals(85.0, AutoTradingEngine.settlementConversionRate("USD", "INR"), 0.000001);
+    }
+
+    @Test public void rejectsUnsupportedCurrencyPairOrQuantoProducts() throws Exception {
         org.json.JSONObject product = new org.json.JSONObject()
                 .put("id", 123).put("state", "live").put("trading_status", "operational")
                 .put("contract_type", "perpetual_futures").put("notional_type", "vanilla")
-                .put("is_quanto", false)
+                .put("is_quanto", false).put("contract_unit_currency", "BTC")
+                .put("contract_value", "0.001").put("tick_size", "0.5")
                 .put("quoting_asset", new org.json.JSONObject().put("symbol", "BUSD"))
                 .put("settling_asset", new org.json.JSONObject().put("symbol", "USD"));
         assertFalse(AutoTradingEngine.isSupportedProduct(product));
@@ -43,18 +57,20 @@ public class AutoTradingEngineTest {
 
     @Test public void sizesTenPercentInrBalanceViaFixedUsdEquivalent() {
         // ₹8,500 available is represented as USD 100 by Delta India; 10% = USD 10 = ₹850.
-        assertEquals(5L, AutoTradingEngine.calculateContracts(10, 200, 0.001, 10000));
+        assertEquals(50L, AutoTradingEngine.calculateContracts(100, 200, 0.001, 1, 10000));
+        assertEquals(1.0, AutoTradingEngine.settlementConversionRate("USD", "USD"), 0.000001);
+        assertTrue(Double.isNaN(AutoTradingEngine.settlementConversionRate("BTC", "INR")));
     }
 
     @Test public void rejectsZeroOrInvalidSizingInputs() {
-        assertEquals(0L, AutoTradingEngine.calculateContracts(0, 100, 1, 100));
-        assertEquals(0L, AutoTradingEngine.calculateContracts(10000, 0, 1, 100));
-        assertEquals(0L, AutoTradingEngine.calculateContracts(10000, 100, 0, 100));
-        assertEquals(0L, AutoTradingEngine.calculateContracts(Double.NaN, 100, 1, 100));
+        assertEquals(0L, AutoTradingEngine.calculateContracts(0, 100, 1, 1, 100));
+        assertEquals(0L, AutoTradingEngine.calculateContracts(10000, 0, 1, 1, 100));
+        assertEquals(0L, AutoTradingEngine.calculateContracts(10000, 100, 0, 1, 100));
+        assertEquals(0L, AutoTradingEngine.calculateContracts(Double.NaN, 100, 1, 1, 100));
     }
 
     @Test public void capsOrderAtProductPositionLimit() {
-        assertEquals(12L, AutoTradingEngine.calculateContracts(1000000, 100, 0.001, 12));
+        assertEquals(12L, AutoTradingEngine.calculateContracts(1000000, 100, 0.001, 1, 12));
     }
 
     @Test public void cancelsEntryOnlyAfterThirdCompletedCandle() {
