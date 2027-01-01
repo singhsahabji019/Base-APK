@@ -373,7 +373,7 @@ public final class AutoTradingEngine {
         for (int i = 0; i < zones.length(); i++) {
             JSONObject z = zones.optJSONObject(i);
             if (z == null) continue;
-            if (z.optLong("baseTime", 0) <= state.optLong("signalTime", 0)) continue;
+            if (z.optLong("breakoutTime", 0) <= state.optLong("signalTime", 0)) continue;
             if ("bullish".equals(side) && "bearish".equals(z.optString("side")) &&
                     z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return true;
             if ("bearish".equals(side) && "bullish".equals(z.optString("side")) &&
