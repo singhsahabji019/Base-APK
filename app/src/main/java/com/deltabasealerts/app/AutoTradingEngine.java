@@ -98,7 +98,7 @@ public final class AutoTradingEngine {
         if (!isSupportedProduct(product)) return;
         JSONArray zones = event.optJSONArray("zones");
         if (zones == null) return;
-        JSONObject signal = findEntrySignal(zones);
+        JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
         if (signal == null) return;
         String side = signal.optString("side", "");
         if (!"bullish".equals(side) && !"bearish".equals(side)) return;
@@ -482,10 +482,10 @@ public final class AutoTradingEngine {
         prefs.edit().putString(HISTORY + env, next.toString()).commit();
     }
 
-    private JSONObject findEntrySignal(JSONArray zones) {
+    private JSONObject findEntrySignal(JSONArray zones, int lastIndex) {
         for (int i = 0; i < zones.length(); i++) {
             JSONObject z = zones.optJSONObject(i);
-            if (z != null && z.optInt("reactionIndex", -1) >= 0) return z;
+            if (z != null && lastIndex >= 0 && z.optInt("reactionIndex", -1) == lastIndex) return z;
         }
         return null;
     }
