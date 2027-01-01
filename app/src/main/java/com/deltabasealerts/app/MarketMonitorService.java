@@ -69,6 +69,11 @@ public class MarketMonitorService extends Service {
         @JavascriptInterface public void onMarketSnapshot(String payload) {
             AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
         }
+        @JavascriptInterface public void reportScanStatus(int products, int errors) {
+            getSharedPreferences("market_monitor", MODE_PRIVATE).edit()
+                .putInt("products", products).putInt("errors", errors)
+                .putLong("updatedAt", System.currentTimeMillis()).apply();
+        }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
