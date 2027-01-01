@@ -2,8 +2,6 @@ name: Stable signed Delta Base Alerts APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ stable-signing-baseline ]
 
 permissions:
   contents: read
@@ -27,7 +25,7 @@ jobs:
           test -n "$KEY_PASSWORD" || (echo "Missing DELTA_KEY_PASSWORD repository secret" && exit 1)
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/delta-release-key.jks"
           test -s "$RUNNER_TEMP/delta-release-key.jks"
-          echo "DELTA_KEYSTORE_PATH=$RUNNER_TEMP/delta-release-key.jks" >> "$GITHUB_ENV"
+          keytool -list -keystore "$RUNNER_TEMP/delta-release-key.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
       - uses: actions/setup-java@v4
         with:
@@ -44,7 +42,7 @@ jobs:
 
       - name: Run tests and build release APK
         env:
-          DELTA_KEYSTORE_PATH: ${{ env.DELTA_KEYSTORE_PATH }}
+          DELTA_KEYSTORE_PATH: ${{ runner.temp }}/delta-release-key.jks
           DELTA_KEYSTORE_PASSWORD: ${{ secrets.DELTA_KEYSTORE_PASSWORD }}
           DELTA_KEY_ALIAS: ${{ secrets.DELTA_KEY_ALIAS }}
           DELTA_KEY_PASSWORD: ${{ secrets.DELTA_KEY_PASSWORD }}
