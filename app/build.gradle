@@ -7,11 +7,30 @@ android {
         applicationId 'com.deltabasealerts.app.v2'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '1.0.4'
+        versionCode 6
+        versionName '1.0.5'
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('DELTA_KEYSTORE_PATH') ?: 'release-key.jks'
+            storeFile file(ksPath)
+            storePassword System.getenv('DELTA_KEYSTORE_PASSWORD') ?: ''
+            keyAlias System.getenv('DELTA_KEY_ALIAS') ?: ''
+            keyPassword System.getenv('DELTA_KEY_PASSWORD') ?: ''
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Debug builds remain for development only; never use them as update APKs.
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 }
-
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
