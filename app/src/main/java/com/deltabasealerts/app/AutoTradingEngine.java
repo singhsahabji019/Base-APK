@@ -200,13 +200,17 @@ public final class AutoTradingEngine {
         int signedPosition = position == null ? 0 : position.optInt("size", 0);
         String status = state.optString("status", "");
         if ("ENTRY_SUBMITTING".equals(status) || "ENTRY_UNKNOWN".equals(status) ||
-                "open".equals(status) || "pending".equals(status) || "ENTRY_PENDING".equals(status)) {
+                "open".equals(status) || "pending".equals(status) || "closed".equals(status) ||
+                "ENTRY_PENDING".equals(status) || "ENTRY_RECONCILE".equals(status)) {
             managePendingEntry(env, key, state, product, candle, zones, candleTime, position, signedPosition);
             return;
         }
         if (signedPosition == 0) {
             if ("EXIT_PENDING".equals(status) || "OPEN".equals(status) || "PARTIAL_OPEN".equals(status)) {
                 finishTrade(env, key, state, position);
+            } else if ("ENTRY_RECONCILE".equals(status)) {
+                state.put("lastStatus", "Filled entry awaiting exchange position reconciliation");
+                saveState(key, state);
             } else {
                 clearState(key);
             }
@@ -306,7 +310,9 @@ public final class AutoTradingEngine {
                 state.put("entryAveragePrice", order.optString("average_fill_price", ""));
                 saveState(key, state);
             } else {
-                clearState(key);
+                state.put("status", "ENTRY_RECONCILE");
+                state.put("lastStatus", "Entry order filled/closed; waiting for exchange position to appear");
+                saveState(key, state);
             }
             return;
         }
@@ -478,6 +484,7 @@ public final class AutoTradingEngine {
             JSONObject state = loadState(key);
             if (state == null) continue;
             String status = state.optString("status", "");
+            if ("ENTRY_RECONCILE".equals(status)) continue;
             if (status.startsWith("ENTRY_") || "open".equals(status) || "pending".equals(status)) {
                 if (!cancelEntryIfOpen(env, state)) {
                     try {
