@@ -12,7 +12,7 @@ import android.media.AudioAttributes;
 public class MarketMonitorService extends Service {
     private static final String STATUS = "market_monitor_status";
     private static final String ALERTS = "base_strategy_alerts";
-    private static final String ALERT_TIMEFRAME = "30m";
+    private static final String[] ALERT_TIMEFRAMES = {"10m", "30m"};
     private WebView monitor;
     private PowerManager.WakeLock wakeLock;
     private Handler handler;
@@ -26,7 +26,7 @@ public class MarketMonitorService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, STATUS) : new Notification.Builder(this);
         startForeground(900, builder.setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("Delta Base Alerts")
-            .setContentText("Background monitoring • Alerts: 30-minute timeframe only").setContentIntent(pi).setOngoing(true).build());
+            .setContentText("Background monitoring • Alerts: 10m and 30m").setContentIntent(pi).setOngoing(true).build());
         PowerManager pm = (PowerManager)getSystemService(POWER_SERVICE);
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":MarketMonitor");
@@ -50,8 +50,8 @@ public class MarketMonitorService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(STATUS, "Market monitoring", NotificationManager.IMPORTANCE_LOW));
-            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (30m only)", NotificationManager.IMPORTANCE_HIGH);
-            alerts.setDescription("Bullish and bearish Base retest notifications from completed 30-minute candles only.");
+            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (10m and 30m)", NotificationManager.IMPORTANCE_HIGH);
+            alerts.setDescription("Bullish and bearish Base retest notifications from completed 10-minute and 30-minute candles.");
             alerts.enableVibration(true);
             alerts.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -61,16 +61,16 @@ public class MarketMonitorService extends Service {
 
     class Bridge {
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null || !ALERT_TIMEFRAME.equals(timeframe)) return;
+            if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
             Intent i = new Intent(MarketMonitorService.this, MainActivity.class);
-            i.putExtra("symbol", symbol); i.putExtra("timeframe", ALERT_TIMEFRAME);
+            i.putExtra("symbol", symbol); i.putExtra("timeframe", timeframe);
             i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            int id = (symbol + ALERT_TIMEFRAME + side).hashCode() & 0x7fffffff;
+            int id = (symbol + timeframe + side).hashCode() & 0x7fffffff;
             PendingIntent pi = PendingIntent.getActivity(MarketMonitorService.this, id, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-            String title = side.equals("bullish") ? "Bullish Base retest • 30m" : "Bearish Base retest • 30m";
-            String body = symbol + " • 30m • Price: " + price;
+            String title = (side.equals("bullish") ? "Bullish Base retest • " : "Bearish Base retest • ") + timeframe;
+            String body = symbol + " • " + timeframe + " • Price: " + price;
             Notification n = new Notification.Builder(MarketMonitorService.this, ALERTS)
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true)
