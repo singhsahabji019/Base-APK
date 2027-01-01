@@ -127,6 +127,7 @@ public final class AutoTradingEngine {
         JSONObject balanceResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/wallet/balances", "", ""));
         JSONArray wallets = balanceResponse.optJSONArray("result");
         String marginAsset = product.optJSONObject("settling_asset") == null ? "" : product.optJSONObject("settling_asset").optString("symbol", "");
+        // Delta India displays and maintains customer funds in INR, while its derivatives API expresses the wallet and contract notionals in USD at a fixed 85 INR/USD. Size in the API's USD denomination (equivalent to 10% of INR funds).
         double available = findAvailableBalance(wallets, marginAsset);
         if (!Double.isFinite(available) || available <= 0) return;
         double contractValue = number(product, "contract_value");
