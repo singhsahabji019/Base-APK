@@ -181,6 +181,11 @@ public final class AutoTradingEngine {
             next.put("lastStatus", "Limit entry submitted");
             saveState(key, next);
         } catch (Exception postError) {
+            if (isDefinitiveRejection(postError)) {
+                clearState(key);
+                Log.w(TAG, "Entry order rejected by exchange: " + safeMessage(postError));
+                return;
+            }
             try {
                 JSONObject recovered = new JSONObject(DeltaApiClient.request(app, env, "GET",
                         "/v2/orders/client_order_id/" + clientId, "", ""));
@@ -562,6 +567,12 @@ public final class AutoTradingEngine {
     private static boolean isNotFound(Exception e) {
         String message = e.getMessage();
         return message != null && (message.contains("HTTP 404") || message.toLowerCase(Locale.US).contains("not_found"));
+    }
+
+    private static boolean isDefinitiveRejection(Exception e) {
+        String message = e.getMessage();
+        return message != null && (message.contains("HTTP 400") || message.contains("HTTP 401") ||
+                message.contains("HTTP 403") || message.contains("HTTP 422"));
     }
 
     private void cancelPendingForEnvironment(String env) {
