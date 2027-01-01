@@ -473,6 +473,31 @@ public final class AutoTradingEngine {
         }
     }
 
+    private boolean exitOrderOpenOrUnknown(String env, JSONObject state) {
+        try {
+            long id = state.optLong("exitOrderId", 0);
+            JSONObject response;
+            if (id > 0) {
+                response = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/orders/" + id, "", ""));
+            } else {
+                String client = state.optString("exitClientOrderId", "");
+                if (client.isEmpty()) return true;
+                response = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                        "/v2/orders/client_order_id/" + client, "", ""));
+            }
+            JSONObject order = response.optJSONObject("result");
+            if (order == null) return true;
+            if (state.optLong("exitOrderId", 0) <= 0) state.put("exitOrderId", order.optLong("id", 0));
+            state.put("exitAveragePrice", order.optString("average_fill_price", state.optString("exitAveragePrice", "")));
+            saveState(stateKey(env, state.optString("symbol"), state.optString("timeframe")), state);
+            String current = order.optString("state", "");
+            return "open".equals(current) || "pending".equals(current);
+        } catch (Exception e) {
+            if (isNotFound(e)) return false;
+            return true; // Do not duplicate an exit when the previous result is uncertain.
+        }
+    }
+
     private boolean cancelEntryIfOpen(String env, JSONObject state) {
         long id = state.optLong("orderId", 0);
         try {
