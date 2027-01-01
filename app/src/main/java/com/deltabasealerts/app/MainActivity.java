@@ -117,18 +117,20 @@ public class MainActivity extends Activity {
                 return false;
             }
         }
-        @JavascriptInterface public void clearTradingCredentials(String environment) {
+        @JavascriptInterface public boolean clearTradingCredentials(String environment) {
             try {
                 AutoTradingEngine engine = AutoTradingEngine.get(getApplicationContext());
                 if (engine.isEnabled(environment) || engine.hasAnyActiveState(environment)) {
                     runOnUiThread(() -> Toast.makeText(ctx,
                         "Turn Auto Trading OFF and close/reconcile its tracked position before clearing API credentials.",
                         Toast.LENGTH_LONG).show());
-                    return;
+                    return false;
                 }
                 DeltaApiClient.clearCredentials(getApplicationContext(), environment);
+                return true;
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(ctx, e.getMessage(), Toast.LENGTH_LONG).show());
+                return false;
             }
         }
         @JavascriptInterface public void loadTradingAccount(String environment) {
