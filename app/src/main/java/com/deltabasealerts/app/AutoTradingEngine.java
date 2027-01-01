@@ -352,7 +352,7 @@ public final class AutoTradingEngine {
         int waited = state.optInt("waitedCandles", 0) + 1;
         state.put("waitedCandles", waited);
         state.put("lastCandleTime", candleTime);
-        if (waited >= 3) {
+        if (shouldCancelEntry(waited)) {
             if (!cancelEntryIfOpen(env, state)) {
                 state.put("lastStatus", "Three candles elapsed; cancellation not confirmed, retaining state and retrying safely");
                 saveState(key, state);
@@ -393,25 +393,46 @@ public final class AutoTradingEngine {
     }
 
     private String exitReason(JSONObject state, JSONObject candle, JSONArray zones) {
-        double close = candle.optDouble("close", Double.NaN);
-        double top = state.optDouble("baseTop", Double.NaN);
-        double bottom = state.optDouble("baseBottom", Double.NaN);
-        String side = state.optString("side", "");
-        if (!Double.isFinite(close)) return null;
-        if ("bullish".equals(side) && close < bottom) return "STOP_LOSS: candle closed below the entry Bullish Base low";
-        if ("bearish".equals(side) && close > top) return "STOP_LOSS: candle closed above the entry Bearish Base high";
-        if (zones == null) return null;
-        for (int i = 0; i < zones.length(); i++) {
+        String[] sides = new String[zones == null ? 0 : zones.length()];
+        double[] tops = new double[sides.length], bottoms = new double[sides.length];
+        long[] breakoutTimes = new long[sides.length];
+        for (int i = 0; i < sides.length; i++) {
             JSONObject z = zones.optJSONObject(i);
             if (z == null) continue;
-            if (z.optLong("breakoutTime", 0) <= state.optLong("signalTime", 0)) continue;
-            if ("bullish".equals(side) && "bearish".equals(z.optString("side")) &&
-                    z.optDouble("bottom", Double.NEGATIVE_INFINITY) > top) return "PROFIT_BOOKING: a Bearish Base formed above the entry Bullish Base";
-            if ("bearish".equals(side) && "bullish".equals(z.optString("side")) &&
-                    z.optDouble("top", Double.POSITIVE_INFINITY) < bottom) return "PROFIT_BOOKING: a Bullish Base formed below the entry Bearish Base";
+            sides[i] = z.optString("side", "");
+            tops[i] = z.optDouble("top", Double.NaN);
+            bottoms[i] = z.optDouble("bottom", Double.NaN);
+            breakoutTimes[i] = z.optLong("breakoutTime", 0);
+        }
+        return evaluateExitReason(state.optString("side", ""),
+                candle.optDouble("close", Double.NaN),
+                state.optDouble("baseTop", Double.NaN),
+                state.optDouble("baseBottom", Double.NaN),
+                sides, tops, bottoms, breakoutTimes, state.optLong("signalTime", 0));
+    }
+
+    static String evaluateExitReason(String side, double close, double baseTop, double baseBottom,
+                                     String[] zoneSides, double[] zoneTops, double[] zoneBottoms,
+                                     long[] breakoutTimes, long signalTime) {
+        if (!Double.isFinite(close)) return null;
+        if ("bullish".equals(side) && close < baseBottom)
+            return "STOP_LOSS: candle closed below the entry Bullish Base low";
+        if ("bearish".equals(side) && close > baseTop)
+            return "STOP_LOSS: candle closed above the entry Bearish Base high";
+        if (zoneSides == null || zoneTops == null || zoneBottoms == null || breakoutTimes == null) return null;
+        int count = Math.min(Math.min(zoneSides.length, zoneTops.length),
+                Math.min(zoneBottoms.length, breakoutTimes.length));
+        for (int i = 0; i < count; i++) {
+            if (breakoutTimes[i] <= signalTime) continue;
+            if ("bullish".equals(side) && "bearish".equals(zoneSides[i]) && zoneBottoms[i] > baseTop)
+                return "PROFIT_BOOKING: a Bearish Base formed above the entry Bullish Base";
+            if ("bearish".equals(side) && "bullish".equals(zoneSides[i]) && zoneTops[i] < baseBottom)
+                return "PROFIT_BOOKING: a Bullish Base formed below the entry Bearish Base";
         }
         return null;
     }
+
+    static boolean shouldCancelEntry(int completedCandles) { return completedCandles >= 3; }
 
     private void submitMarketExit(String env, String key, JSONObject state, JSONObject product,
                                   int signedPosition, long candleTime, String reason) throws Exception {
