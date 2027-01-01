@@ -507,9 +507,15 @@ public final class AutoTradingEngine {
             return checked != null && ("cancelled".equals(checked.optString("state")) ||
                     "closed".equals(checked.optString("state")));
         } catch (Exception e) {
+            if (isNotFound(e)) return true;
             Log.w(TAG, "Entry cancel not confirmed: " + safeMessage(e));
             return false;
         }
+    }
+
+    private static boolean isNotFound(Exception e) {
+        String message = e.getMessage();
+        return message != null && (message.contains("HTTP 404") || message.toLowerCase(Locale.US).contains("not_found"));
     }
 
     private void cancelPendingForEnvironment(String env) {
