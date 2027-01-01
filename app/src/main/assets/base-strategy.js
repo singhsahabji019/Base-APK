@@ -9,7 +9,9 @@
   }
   function findBases(input, side) {
     const out = [];
-    for (let i = 0; i < input.length - 2; i++) {
+    // A base needs only one later candle to confirm its breakout. Requiring
+    // two later candles silently dropped breakouts on the most recent bar.
+    for (let i = 0; i < input.length - 1; i++) {
       const base = input[i];
       const isBase = side === "bullish" ? base.close < base.open : base.close > base.open;
       if (!isBase) continue;
