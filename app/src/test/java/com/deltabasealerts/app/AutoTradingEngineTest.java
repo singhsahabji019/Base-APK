@@ -9,6 +9,38 @@ public class AutoTradingEngineTest {
         assertEquals(500L, AutoTradingEngine.calculateContracts(10000, 2000, 0.001, 10000));
     }
 
+    @Test public void readsAvailableBalanceFromProductSettlementCurrency() throws Exception {
+        org.json.JSONArray wallets = new org.json.JSONArray()
+                .put(new org.json.JSONObject().put("asset_symbol", "USD").put("available_balance", "100"))
+                .put(new org.json.JSONObject().put("asset_symbol", "INR").put("available_balance", "0"));
+        assertEquals(100.0, AutoTradingEngine.findAvailableBalance(wallets, "USD"), 0.000001);
+        assertEquals(0.0, AutoTradingEngine.findAvailableBalance(wallets, "INR"), 0.000001);
+        assertTrue(Double.isNaN(AutoTradingEngine.findAvailableBalance(wallets, "BTC")));
+    }
+
+    @Test public void acceptsUsdSettledVanillaPerpetualProducts() throws Exception {
+        org.json.JSONObject product = new org.json.JSONObject()
+                .put("id", 123).put("state", "live").put("trading_status", "operational")
+                .put("contract_type", "perpetual_futures").put("notional_type", "vanilla")
+                .put("is_quanto", false)
+                .put("quoting_asset", new org.json.JSONObject().put("symbol", "USD"))
+                .put("settling_asset", new org.json.JSONObject().put("symbol", "USD"));
+        assertTrue(AutoTradingEngine.isSupportedProduct(product));
+    }
+
+    @Test public void rejectsMismatchedOrQuantoProducts() throws Exception {
+        org.json.JSONObject product = new org.json.JSONObject()
+                .put("id", 123).put("state", "live").put("trading_status", "operational")
+                .put("contract_type", "perpetual_futures").put("notional_type", "vanilla")
+                .put("is_quanto", false)
+                .put("quoting_asset", new org.json.JSONObject().put("symbol", "BUSD"))
+                .put("settling_asset", new org.json.JSONObject().put("symbol", "USD"));
+        assertFalse(AutoTradingEngine.isSupportedProduct(product));
+        product.put("quoting_asset", new org.json.JSONObject().put("symbol", "USD"));
+        product.put("is_quanto", true);
+        assertFalse(AutoTradingEngine.isSupportedProduct(product));
+    }
+
     @Test public void rejectsZeroOrInvalidSizingInputs() {
         assertEquals(0L, AutoTradingEngine.calculateContracts(0, 100, 1, 100));
         assertEquals(0L, AutoTradingEngine.calculateContracts(10000, 0, 1, 100));
