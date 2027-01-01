@@ -160,6 +160,10 @@ public class MainActivity extends Activity {
             try { return AutoTradingEngine.get(getApplicationContext()).getHistory(environment); }
             catch (Exception e) { return "[]"; }
         }
+        @JavascriptInterface public String getAutoTradingDiagnostics(String environment) {
+            try { return AutoTradingEngine.get(getApplicationContext()).getDiagnostics(environment); }
+            catch (Exception e) { return "{}"; }
+        }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
             runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
