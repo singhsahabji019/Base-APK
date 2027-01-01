@@ -143,19 +143,9 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(null, " + JSONObject.quote(error) + ")", null); });
                     return;
                 }
-                DeltaApiClient.requestAsync(getApplicationContext(), environment, "GET", "/v2/positions", "", "", (positions, positionError) -> {
-                    try {
-                        JSONObject result = new JSONObject();
-                        result.put("balances", new JSONObject(balances));
-                        if (positionError == null) result.put("positions", new JSONObject(positions));
-                        else result.put("positionsError", positionError);
-                        String json = result.toString();
-                        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(" + JSONObject.quote(json) + ", null)", null); });
-                    } catch (Exception e) {
-                        String message = e.getMessage();
-                        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(null, " + JSONObject.quote(message) + ")", null); });
-                    }
-                });
+                // The Delta positions endpoint requires product_id or underlying_asset_symbol.
+                // Account balance checking must not fail because an unfiltered positions call is invalid.
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(" + JSONObject.quote(balances) + ", null)", null); });
             });
         }
         @JavascriptInterface public boolean setAutoTradingEnabled(String environment, boolean enabled) {
