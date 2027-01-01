@@ -21,14 +21,15 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build installable debug APK
-        run: gradle assembleDebug
+        run: |
+          gradle assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
       - name: Verify APK signature
         run: |
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
-      - name: Upload release APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Delta-Base-Alerts-v1.0.6-Speed-Order-Fix
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/debug/Delta-Base-Alerts-v1.0.6-Speed-Order-Fix.apk
           if-no-files-found: error
