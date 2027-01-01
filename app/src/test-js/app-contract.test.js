@@ -29,7 +29,7 @@ const java = read("app/src/main/java/com/deltabasealerts/app/MainActivity.java")
 assert.ok(java.includes("file:///android_asset/index.html"), "Main chart asset not loaded");
 assert.ok(java.includes('"10m".equals(timeframe) || "30m".equals(timeframe)'), "Notification timeframe guard missing");
 const engine = read("app/src/main/java/com/deltabasealerts/app/AutoTradingEngine.java");
-for (const token of ["setEnabled","ENTRY_UNKNOWN","waited >= 3","reduce_only","market_order","hasAnyStateForProduct","availableBalance * 0.10","leverage","EXIT_PENDING","realizedPnl"])
+for (const token of ["setEnabled","ENTRY_UNKNOWN","waited >= 3","reduce_only","market_order","hasAnyStateForProduct","availableBalance * 0.10","leverage","EXIT_PENDING","STOP_LOSS","PROFIT_BOOKING","realizedPnl"])
   assert.ok(engine.includes(token), "Auto Trading engine contract missing: " + token);
 const activity = read("app/src/main/java/com/deltabasealerts/app/MainActivity.java");
 for (const token of ["setAutoTradingEnabled","isAutoTradingEnabled","getAutoTradingHistory"])
