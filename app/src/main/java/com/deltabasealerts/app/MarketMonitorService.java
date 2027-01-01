@@ -71,11 +71,8 @@ public class MarketMonitorService extends Service {
         }
         @JavascriptInterface public void loadTradingProducts(String environment) {
             if (!DeltaApiClient.DEMO.equals(environment)) return;
-            if (!DeltaApiClient.hasCredentials(getApplicationContext(), environment)) {
-                deliverTradingProducts(environment, null, "Demo API credentials not configured");
-                return;
-            }
-            DeltaApiClient.requestAsync(getApplicationContext(), environment, "GET", "/v2/products", "", "", (json, error) -> {
+            // Public Demo product catalogue: independent from private trading credentials.
+            DeltaApiClient.requestPublicAsync(environment, "/v2/products", (json, error) -> {
                 deliverTradingProducts(environment, json, error);
             });
         }
