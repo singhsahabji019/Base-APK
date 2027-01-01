@@ -248,7 +248,11 @@ public final class AutoTradingEngine {
             }
             state.put("actualPositionSize", signedPosition);
             if (shouldExit(state, candle, zones)) {
-                cancelEntryIfOpen(env, state);
+                if (!cancelEntryIfOpen(env, state)) {
+                    state.put("lastStatus", "Exit condition met; cancelling remaining entry quantity before market exit");
+                    saveState(key, state);
+                    return;
+                }
                 submitMarketExit(env, key, state, product, signedPosition, candleTime);
                 return;
             }
@@ -286,10 +290,9 @@ public final class AutoTradingEngine {
         }
 
         if (order == null) {
-            if (signedPosition != 0) {
-                cancelEntryIfOpen(env, state);
+            if (signedPosition != 0 && cancelEntryIfOpen(env, state)) {
                 state.put("status", "OPEN");
-                state.put("lastStatus", "Position detected; any recoverable remainder cancellation requested");
+                state.put("lastStatus", "Position detected; remaining entry cancellation verified");
                 saveState(key, state);
             }
             return;
