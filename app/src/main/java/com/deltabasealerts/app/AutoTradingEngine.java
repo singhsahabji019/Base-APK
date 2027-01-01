@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 /**
  * Delta India perpetual-futures automation.
  * All order mutations are opt-in per environment; both switches default OFF.
- * Unknown contract specifications or non-INR settlement are rejected.
+ * Unknown contract specifications and mismatched quote/settlement currencies are rejected.
  */
 public final class AutoTradingEngine {
     private static final String TAG = "DeltaAutoTrading";
@@ -126,7 +126,8 @@ public final class AutoTradingEngine {
 
         JSONObject balanceResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/wallet/balances", "", ""));
         JSONArray wallets = balanceResponse.optJSONArray("result");
-        double available = findInrAvailable(wallets);
+        String marginAsset = product.optJSONObject("settling_asset") == null ? "" : product.optJSONObject("settling_asset").optString("symbol", "");
+        double available = findAvailableBalance(wallets, marginAsset);
         if (!Double.isFinite(available) || available <= 0) return;
         double contractValue = number(product, "contract_value");
         double tick = number(product, "tick_size");
@@ -728,28 +729,28 @@ public final class AutoTradingEngine {
         return null;
     }
 
-    private double findInrAvailable(JSONArray wallets) {
-        if (wallets == null) return Double.NaN;
+    static double findAvailableBalance(JSONArray wallets, String assetSymbol) {
+        if (wallets == null || assetSymbol == null || assetSymbol.trim().isEmpty()) return Double.NaN;
         for (int i = 0; i < wallets.length(); i++) {
             JSONObject w = wallets.optJSONObject(i);
-            if (w != null && "INR".equalsIgnoreCase(w.optString("asset_symbol", "")))
+            if (w != null && assetSymbol.equalsIgnoreCase(w.optString("asset_symbol", "")))
                 return w.optDouble("available_balance", Double.NaN);
         }
         return Double.NaN;
     }
 
-    private boolean isSupportedProduct(JSONObject p) {
+    static boolean isSupportedProduct(JSONObject p) {
         JSONObject quote = p.optJSONObject("quoting_asset");
         JSONObject settle = p.optJSONObject("settling_asset");
+        String quoteSymbol = quote == null ? "" : quote.optString("symbol", "");
+        String settleSymbol = settle == null ? "" : settle.optString("symbol", "");
         return p.optInt("id", 0) > 0 &&
                 "live".equals(p.optString("state")) &&
                 "operational".equals(p.optString("trading_status")) &&
                 "perpetual_futures".equals(p.optString("contract_type")) &&
                 "vanilla".equals(p.optString("notional_type")) &&
                 !p.optBoolean("is_quanto", true) &&
-                quote != null && settle != null &&
-                "INR".equalsIgnoreCase(quote.optString("symbol")) &&
-                "INR".equalsIgnoreCase(settle.optString("symbol"));
+                !quoteSymbol.isEmpty() && quoteSymbol.equalsIgnoreCase(settleSymbol);
     }
 
     private JSONObject loadState(String key) {
