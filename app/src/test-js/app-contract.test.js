@@ -28,6 +28,16 @@ assert.ok(manifest.includes("MarketMonitorService"), "Market monitor service not
 const java = read("app/src/main/java/com/deltabasealerts/app/MainActivity.java");
 assert.ok(java.includes("file:///android_asset/index.html"), "Main chart asset not loaded");
 assert.ok(java.includes('"10m".equals(timeframe) || "30m".equals(timeframe)'), "Notification timeframe guard missing");
+const engine = read("app/src/main/java/com/deltabasealerts/app/AutoTradingEngine.java");
+for (const token of ["setEnabled","ENTRY_UNKNOWN","waited >= 3","reduce_only","market_order","hasAnyStateForProduct","available * 0.10","leverage","EXIT_PENDING","realizedPnl"])
+  assert.ok(engine.includes(token), "Auto Trading engine contract missing: " + token);
+const activity = read("app/src/main/java/com/deltabasealerts/app/MainActivity.java");
+for (const token of ["setAutoTradingEnabled","isAutoTradingEnabled","getAutoTradingHistory"])
+  assert.ok(activity.includes(token), "Auto Trading UI bridge missing: " + token);
+const service = read("app/src/main/java/com/deltabasealerts/app/MarketMonitorService.java");
+assert.ok(service.includes("onMarketSnapshot") && service.includes("shouldMonitorAutoTrading"), "Market monitor to engine bridge missing");
+assert.ok(html.includes('id="demoAuto"') && html.includes('id="liveAuto"') && html.includes('id="tradeHistory"'), "Demo/Live controls or history UI missing");
+assert.ok(monitor.includes("MonitorBridge.onMarketSnapshot") && monitor.includes("breakoutTime"), "Completed candle snapshots missing");
 const api = read("app/src/main/java/com/deltabasealerts/app/DeltaApiClient.java");
 for (const token of ["AndroidKeyStore","AES/GCM/NoPadding","HmacSHA256","cdn-ind.testnet.deltaex.org","api.india.delta.exchange"])
   assert.ok(api.includes(token), "API client security/environment contract missing: " + token);
