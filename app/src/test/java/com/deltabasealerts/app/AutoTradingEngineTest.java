@@ -43,7 +43,7 @@ public class AutoTradingEngineTest {
 
     @Test public void sizesTenPercentInrBalanceViaFixedUsdEquivalent() {
         // ₹8,500 available is represented as USD 100 by Delta India; 10% = USD 10 = ₹850.
-        assertEquals(5L, AutoTradingEngine.calculateContracts(10, 2000, 0.001, 10000));
+        assertEquals(5L, AutoTradingEngine.calculateContracts(10, 200, 0.001, 10000));
     }
 
     @Test public void rejectsZeroOrInvalidSizingInputs() {
