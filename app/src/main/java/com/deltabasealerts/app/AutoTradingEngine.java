@@ -587,33 +587,38 @@ public final class AutoTradingEngine {
             if (!key.startsWith(STATE + env + "_")) continue;
             JSONObject state = loadState(key);
             if (state == null) continue;
-            String status = state.optString("status", "");
-            if ("ENTRY_RECONCILE".equals(status)) continue;
-            if (status.startsWith("ENTRY_") || "open".equals(status) || "pending".equals(status)) {
-                if (!cancelEntryIfOpen(env, state)) {
-                    try {
-                        state.put("lastStatus", "Auto Trading OFF; pending entry cancellation not confirmed");
+            try {
+                String status = state.optString("status", "");
+                if (status.startsWith("ENTRY_") || "open".equals(status) || "pending".equals(status)) {
+                    if (!cancelEntryIfOpen(env, state)) {
+                        state.put("lastStatus", "Auto Trading OFF; entry cancellation not confirmed. Position closure is waiting.");
                         saveState(key, state);
-                    } catch (Exception ignored) { }
+                        continue;
+                    }
+                }
+                int productId = state.optInt("productId", 0);
+                JSONObject position = fetchPosition(env, productId);
+                int signedSize = position == null ? 0 : position.optInt("size", 0);
+                if (signedSize == 0) {
+                    addHistory(env, state, "CLOSED", "Auto Trading switched OFF; no open position remained", 0, "");
+                    clearState(key);
                     continue;
                 }
+                // Reuse the same reduce-only Market Order path used by strategy exits.
+                JSONObject productResponse = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                        "/v2/products/" + productId, "", ""));
+                JSONObject product = productResponse.optJSONObject("result");
+                if (product == null) throw new IllegalStateException("Exchange product details unavailable; position remains open");
+                submitMarketExit(env, key, state, product, signedSize, System.currentTimeMillis(),
+                        "Background Trading switched OFF");
+                state.put("lastStatus", "Trading OFF; reduce-only Market Order submitted. Waiting for exchange confirmation before service shutdown.");
+                saveState(key, state);
+            } catch (Exception e) {
                 try {
-                    JSONObject pos = fetchPosition(env, state.optInt("productId"));
-                    int size = pos == null ? 0 : pos.optInt("size", 0);
-                    if (size != 0) {
-                        state.put("status", "OPEN");
-                        state.put("lastStatus", "Entry cancelled on disable; existing position remains under exit management");
-                        saveState(key, state);
-                    } else {
-                        addHistory(env, state, "ENTRY_CANCELLED", "Auto Trading switched OFF", 0, "");
-                        clearState(key);
-                    }
-                } catch (Exception e) {
-                    try {
-                        state.put("lastStatus", "Auto Trading OFF; entry cancellation/position check pending");
-                        saveState(key, state);
-                    } catch (Exception ignored) { }
-                }
+                    state.put("lastStatus", "Trading OFF; position NOT confirmed closed: " + safeMessage(e));
+                    saveState(key, state);
+                } catch (Exception ignored) { }
+                Log.e(TAG, "Could not close position after Auto Trading OFF", e);
             }
         }
     }
