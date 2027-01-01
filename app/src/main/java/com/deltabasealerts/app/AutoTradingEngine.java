@@ -101,6 +101,11 @@ public final class AutoTradingEngine {
         }
         if (!isEnabled(env)) return;
         if (!isSupportedProduct(product)) return;
+        if (hasAnyStateForProduct(env, productId)) return;
+        // Never take over a manually opened position or an unrelated open order.
+        JSONObject existingPosition = fetchPosition(env, productId);
+        if (existingPosition != null && existingPosition.optInt("size", 0) != 0) return;
+        if (hasOpenOrders(env, productId)) return;
         JSONArray zones = event.optJSONArray("zones");
         if (zones == null) return;
         JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
@@ -392,7 +397,10 @@ public final class AutoTradingEngine {
         try {
             JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "POST", "/v2/orders", "", body.toString()));
             JSONObject order = response.optJSONObject("result");
-            if (order != null) state.put("exitOrderId", order.optLong("id", 0));
+            if (order != null) {
+                state.put("exitOrderId", order.optLong("id", 0));
+                state.put("exitAveragePrice", order.optString("average_fill_price", ""));
+            }
             state.put("lastStatus", "Reduce-only Market Exit submitted; fill verification pending");
             saveState(key, state);
         } catch (Exception e) {
@@ -442,6 +450,22 @@ public final class AutoTradingEngine {
         }
     }
 
+    private boolean hasAnyStateForProduct(String env, int productId) {
+        for (String key : prefs.getAll().keySet()) {
+            if (!key.startsWith(STATE + env + "_")) continue;
+            JSONObject value = loadState(key);
+            if (value != null && value.optInt("productId", -1) == productId) return true;
+        }
+        return false;
+    }
+
+    private boolean hasOpenOrders(String env, int productId) throws Exception {
+        JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/orders",
+                "product_id=" + productId + "&state=open", ""));
+        JSONArray rows = response.optJSONArray("result");
+        return rows != null && rows.length() > 0;
+    }
+
     private JSONObject fetchPosition(String env, int productId) throws Exception {
         JSONObject response = new JSONObject(DeltaApiClient.request(app, env, "GET",
                 "/v2/positions", "product_id=" + productId, ""));
@@ -456,9 +480,33 @@ public final class AutoTradingEngine {
 
     private void finishTrade(String env, String key, JSONObject state, JSONObject position) {
         try {
+            double pnl = Double.NaN;
+            long exitId = state.optLong("exitOrderId", 0);
+            if (exitId > 0) {
+                try {
+                    JSONObject orderResponse = new JSONObject(DeltaApiClient.request(app, env, "GET",
+                            "/v2/orders/" + exitId, "", ""));
+                    JSONObject order = orderResponse.optJSONObject("result");
+                    if (order != null) state.put("exitAveragePrice", order.optString("average_fill_price", ""));
+                } catch (Exception ignored) { }
+                try {
+                    JSONObject fillsResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/fills",
+                            "product_id=" + state.optInt("productId") + "&page_size=100", ""));
+                    JSONArray fills = fillsResponse.optJSONArray("result");
+                    if (fills != null) for (int i = fills.length() - 1; i >= 0; i--) {
+                        JSONObject fill = fills.optJSONObject(i);
+                        if (fill == null || !String.valueOf(exitId).equals(fill.optString("order_id", ""))) continue;
+                        JSONObject metadata = fill.optJSONObject("meta_data");
+                        JSONObject newPosition = metadata == null ? null : metadata.optJSONObject("new_position");
+                        if (newPosition != null) {
+                            pnl = Double.parseDouble(newPosition.optString("realized_pnl", "NaN"));
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) { }
+            }
             addHistory(env, state, "CLOSED", state.optString("exitReason", "Position closed externally"),
-                    position == null ? 0 : position.optDouble("realized_pnl", 0),
-                    state.optString("exitOrderId", ""));
+                    pnl, state.optString("exitOrderId", ""));
             clearState(key);
         } catch (Exception e) {
             Log.w(TAG, "Could not archive trade: " + safeMessage(e));
@@ -475,11 +523,13 @@ public final class AutoTradingEngine {
         row.put("entryTime", state.optLong("signalTime"));
         row.put("entryPrice", state.optDouble("entryAveragePrice", state.optDouble("entryPrice", 0)));
         row.put("entryOrderId", state.optLong("orderId", 0));
-        row.put("exitTime", System.currentTimeMillis());
+        row.put("exitTime", System.currentTimeMillis() / 1000L);
         row.put("exitOrderId", exitOrder);
+        row.put("exitPrice", state.optString("exitAveragePrice", ""));
         row.put("result", result);
         row.put("reason", reason);
-        row.put("realizedPnl", pnl);
+        if (Double.isFinite(pnl)) row.put("realizedPnl", pnl);
+        else row.put("realizedPnl", "Unavailable");
         row.put("stopLossLevel", "bullish".equals(state.optString("side")) ?
                 state.optDouble("baseBottom", 0) : state.optDouble("baseTop", 0));
         for (int i = Math.max(0, old.length() - 98); i < old.length(); i++) next.put(old.get(i));
