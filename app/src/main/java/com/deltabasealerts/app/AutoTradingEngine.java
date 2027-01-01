@@ -117,22 +117,23 @@ public final class AutoTradingEngine {
         long candleTime = candle.optLong("time", 0);
         double close = candle.optDouble("close", Double.NaN);
         if (symbol.isEmpty() || candleTime <= 0 || !Double.isFinite(close) || close <= 0) { diagnostic(env,symbol,timeframe,"DATA_INVALID","Product/candle data is incomplete"); return; }
-        if (!("10m".equals(timeframe) || "30m".equals(timeframe))) { diagnostic(env,symbol,timeframe,"TIMEFRAME_SKIPPED","Auto Trading scans only 10m and 30m"); return; }
         int productId = product.optInt("id", 0);
         if (productId <= 0) { diagnostic(env,symbol,timeframe,"PRODUCT_INVALID","Exchange product ID is missing"); return; }
-        diagnostic(env,symbol,timeframe,"SCANNING","Checking closed candle, Base reaction and account rules");
         String key = stateKey(env, symbol, timeframe);
         JSONObject state = loadState(key);
+        // Continue managing any already-tracked 30m position so removing 30m entries cannot orphan it.
         if (state != null) {
             manageExisting(env, key, state, product, candle, event.optJSONArray("zones"), candleTime);
             return;
         }
+        if (!"10m".equals(timeframe)) { diagnostic(env,symbol,timeframe,"TIMEFRAME_SKIPPED","New BUY/SELL entries are restricted to the 10m timeframe"); return; }
+        diagnostic(env,symbol,timeframe,"SCANNING","Checking closed 10m candle, Base reaction and account rules");
         if (!isEnabled(env)) { diagnostic(env,symbol,timeframe,"AUTO_OFF","Enable "+env.toUpperCase(Locale.US)+" Auto Trading"); return; }
         if (!isSupportedProduct(product)) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_CONTRACT","Not an operational vanilla perpetual future with supported USD/INR settlement asset"); return; }
         JSONArray zones = event.optJSONArray("zones");
         if (zones == null) { diagnostic(env,symbol,timeframe,"NO_BASE_DATA","No Base Strategy zones were supplied"); return; }
         JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
-        if (signal == null) { diagnostic(env,symbol,timeframe,"NO_ENTRY_SIGNAL","No qualifying closed reaction candle inside the Base zone on this 10m/30m candle"); return; }
+        if (signal == null) { diagnostic(env,symbol,timeframe,"NO_ENTRY_SIGNAL","No qualifying closed reaction candle inside the Base zone on this 10m candle"); return; }
         if (hasAnyStateForProduct(env, productId)) { diagnostic(env,symbol,timeframe,"EXISTING_TRADE","A tracked trade already exists for this product"); return; }
         // Never take over a manually opened position or an unrelated open order.
         JSONObject existingPosition = fetchPosition(env, productId);
