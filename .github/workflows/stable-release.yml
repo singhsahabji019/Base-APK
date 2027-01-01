@@ -1,0 +1,66 @@
+name: Stable signed Delta Base Alerts APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ stable-signing-baseline ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate persistent signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.DELTA_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DELTA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DELTA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DELTA_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || (echo "Missing DELTA_KEYSTORE_BASE64 repository secret" && exit 1)
+          test -n "$STORE_PASSWORD" || (echo "Missing DELTA_KEYSTORE_PASSWORD repository secret" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing DELTA_KEY_ALIAS repository secret" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing DELTA_KEY_PASSWORD repository secret" && exit 1)
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/delta-release-key.jks"
+          test -s "$RUNNER_TEMP/delta-release-key.jks"
+          echo "DELTA_KEYSTORE_PATH=$RUNNER_TEMP/delta-release-key.jks" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Run tests and build release APK
+        env:
+          DELTA_KEYSTORE_PATH: ${{ env.DELTA_KEYSTORE_PATH }}
+          DELTA_KEYSTORE_PASSWORD: ${{ secrets.DELTA_KEYSTORE_PASSWORD }}
+          DELTA_KEY_ALIAS: ${{ secrets.DELTA_KEY_ALIAS }}
+          DELTA_KEY_PASSWORD: ${{ secrets.DELTA_KEY_PASSWORD }}
+        run: |
+          node app/src/test-js/base-strategy.test.js
+          node app/src/test-js/app-contract.test.js
+          gradle testDebugUnitTest lintDebug assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk Delta-Base-Alerts-1.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Delta-Base-Alerts-1.0.5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Delta-Base-Alerts-1.0.5.apk | grep "package: name='com.deltabasealerts.app.v2' versionCode='6' versionName='1.0.5'"
+          sha256sum Delta-Base-Alerts-1.0.5.apk
+
+      - name: Upload stable signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Delta-Base-Alerts-stable-1.0.5
+          path: Delta-Base-Alerts-1.0.5.apk
+          if-no-files-found: error
