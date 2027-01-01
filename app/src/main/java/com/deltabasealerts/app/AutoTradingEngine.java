@@ -124,9 +124,9 @@ public final class AutoTradingEngine {
         double tick = number(product, "tick_size");
         if (contractValue <= 0 || tick <= 0) return;
         double budget = available * 0.10;
-        long size = (long)Math.floor(budget / (close * contractValue));
         int sizeLimit = product.optInt("position_size_limit", Integer.MAX_VALUE);
-        if (size < 1 || size > sizeLimit || size > Integer.MAX_VALUE) return;
+        long size = calculateContracts(available, close, contractValue, sizeLimit);
+        if (size < 1 || size > Integer.MAX_VALUE) return;
 
         String clientId = clientId(env + "|" + symbol + "|" + timeframe + "|" + side + "|" +
                 candleTime + "|" + signal.optLong("baseTime", candleTime));
@@ -602,7 +602,17 @@ public final class AutoTradingEngine {
         try { return Double.parseDouble(object.optString(field, "NaN")); }
         catch (Exception e) { return Double.NaN; }
     }
-    private static String priceString(double price, double tick) {
+    static long calculateContracts(double availableBalance, double price, double contractValue, int positionSizeLimit) {
+        if (!Double.isFinite(availableBalance) || !Double.isFinite(price) || !Double.isFinite(contractValue) ||
+                availableBalance <= 0 || price <= 0 || contractValue <= 0 || positionSizeLimit < 1) return 0;
+        double notionalPerContract = price * contractValue;
+        if (!Double.isFinite(notionalPerContract) || notionalPerContract <= 0) return 0;
+        double contracts = Math.floor((availableBalance * 0.10) / notionalPerContract);
+        if (!Double.isFinite(contracts) || contracts < 1) return 0;
+        return (long)Math.min(contracts, positionSizeLimit);
+    }
+
+    static String priceString(double price, double tick) {
         BigDecimal p = BigDecimal.valueOf(price), t = BigDecimal.valueOf(tick);
         return p.divide(t, 0, RoundingMode.HALF_UP).multiply(t).stripTrailingZeros().toPlainString();
     }
