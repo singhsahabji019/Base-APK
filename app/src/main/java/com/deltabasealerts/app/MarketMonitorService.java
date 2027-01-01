@@ -60,6 +60,15 @@ public class MarketMonitorService extends Service {
     }
 
     class Bridge {
+        @JavascriptInterface public boolean shouldMonitorAutoTrading(String environment, String symbol, String timeframe) {
+            try {
+                AutoTradingEngine engine = AutoTradingEngine.get(getApplicationContext());
+                return engine.isEnabled(environment) || engine.hasActiveState(environment, symbol, timeframe);
+            } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public void onMarketSnapshot(String payload) {
+            AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
+        }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
