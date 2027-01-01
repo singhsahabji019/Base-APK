@@ -67,6 +67,14 @@ public final class AutoTradingEngine {
         return loadState(stateKey(environment, symbol, timeframe)) != null;
     }
 
+    public boolean hasAnyActiveState(String environment) {
+        validateEnvironment(environment);
+        for (String key : prefs.getAll().keySet()) {
+            if (key.startsWith(STATE + environment + "_") && loadState(key) != null) return true;
+        }
+        return false;
+    }
+
     public void onMarketSnapshot(String json) {
         if (json == null || json.length() > 300000) return;
         WORK.execute(() -> {
