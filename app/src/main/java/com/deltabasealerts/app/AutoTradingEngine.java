@@ -463,7 +463,9 @@ public final class AutoTradingEngine {
             }
             if (order == null) return false;
             String current = order.optString("state", "");
-            if ("cancelled".equals(current) || "closed".equals(current)) return true;
+            if ("cancelled".equals(current)) return true;
+            if ("closed".equals(current) && order.optInt("unfilled_size", 0) <= 0) return false;
+            if ("closed".equals(current)) return true;
             JSONObject body = new JSONObject();
             body.put("id", id);
             body.put("product_id", state.optInt("productId"));
