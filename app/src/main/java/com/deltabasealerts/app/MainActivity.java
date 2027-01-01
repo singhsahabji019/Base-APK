@@ -104,6 +104,48 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show());
         }
         @JavascriptInterface public String apiBase() { return "https://api.india.delta.exchange"; }
+        @JavascriptInterface public boolean hasTradingCredentials(String environment) {
+            try { return DeltaApiClient.hasCredentials(getApplicationContext(), environment); }
+            catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public boolean saveTradingCredentials(String environment, String key, String secret) {
+            try {
+                DeltaApiClient.saveCredentials(getApplicationContext(), environment, key, secret);
+                return true;
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(ctx, "Credential save failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                return false;
+            }
+        }
+        @JavascriptInterface public void clearTradingCredentials(String environment) {
+            try { DeltaApiClient.clearCredentials(getApplicationContext(), environment); }
+            catch (Exception e) { runOnUiThread(() -> Toast.makeText(ctx, e.getMessage(), Toast.LENGTH_LONG).show()); }
+        }
+        @JavascriptInterface public void loadTradingAccount(String environment) {
+            if (!hasTradingCredentials(environment)) {
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(null, 'API credentials not configured')", null); });
+                return;
+            }
+            DeltaApiClient.requestAsync(getApplicationContext(), environment, "GET", "/v2/wallet/balances", "", "", (balances, error) -> {
+                if (error != null) {
+                    runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(null, " + JSONObject.quote(error) + ")", null); });
+                    return;
+                }
+                DeltaApiClient.requestAsync(getApplicationContext(), environment, "GET", "/v2/positions", "", "", (positions, positionError) -> {
+                    try {
+                        JSONObject result = new JSONObject();
+                        result.put("balances", new JSONObject(balances));
+                        if (positionError == null) result.put("positions", new JSONObject(positions));
+                        else result.put("positionsError", positionError);
+                        String json = result.toString();
+                        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(" + JSONObject.quote(json) + ", null)", null); });
+                    } catch (Exception e) {
+                        String message = e.getMessage();
+                        runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.onTradingAccount && window.onTradingAccount(null, " + JSONObject.quote(message) + ")", null); });
+                    }
+                });
+            });
+        }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
             if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
             runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
