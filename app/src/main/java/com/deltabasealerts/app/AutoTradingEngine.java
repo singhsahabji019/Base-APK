@@ -101,15 +101,15 @@ public final class AutoTradingEngine {
         }
         if (!isEnabled(env)) return;
         if (!isSupportedProduct(product)) return;
+        JSONArray zones = event.optJSONArray("zones");
+        if (zones == null) return;
+        JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
+        if (signal == null) return;
         if (hasAnyStateForProduct(env, productId)) return;
         // Never take over a manually opened position or an unrelated open order.
         JSONObject existingPosition = fetchPosition(env, productId);
         if (existingPosition != null && existingPosition.optInt("size", 0) != 0) return;
         if (hasOpenOrders(env, productId)) return;
-        JSONArray zones = event.optJSONArray("zones");
-        if (zones == null) return;
-        JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
-        if (signal == null) return;
         String side = signal.optString("side", "");
         if (!"bullish".equals(side) && !"bearish".equals(side)) return;
         double top = signal.optDouble("top", Double.NaN);
