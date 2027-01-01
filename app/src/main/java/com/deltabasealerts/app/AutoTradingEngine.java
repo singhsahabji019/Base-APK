@@ -123,7 +123,6 @@ public final class AutoTradingEngine {
         double contractValue = number(product, "contract_value");
         double tick = number(product, "tick_size");
         if (contractValue <= 0 || tick <= 0) return;
-        double budget = available * 0.10;
         int sizeLimit = product.optInt("position_size_limit", Integer.MAX_VALUE);
         long size = calculateContracts(available, close, contractValue, sizeLimit);
         if (size < 1 || size > Integer.MAX_VALUE) return;
@@ -148,8 +147,13 @@ public final class AutoTradingEngine {
         next.put("status", "ENTRY_SUBMITTING");
         saveState(key, next); // Persist before POST; recover by client_order_id after a timeout.
 
-        DeltaApiClient.request(app, env, "POST", "/v2/products/" + productId + "/orders/leverage", "",
-                new JSONObject().put("leverage", 1).toString());
+        try {
+            DeltaApiClient.request(app, env, "POST", "/v2/products/" + productId + "/orders/leverage", "",
+                    new JSONObject().put("leverage", 1).toString());
+        } catch (Exception leverageError) {
+            clearState(key);
+            throw leverageError;
+        }
         JSONObject orderBody = new JSONObject();
         orderBody.put("product_id", productId);
         orderBody.put("size", size);
@@ -312,8 +316,14 @@ public final class AutoTradingEngine {
         }
 
         if (!isEnabled(env)) {
-            cancelEntryIfOpen(env, state);
-            if (signedPosition != 0) {
+            if (!cancelEntryIfOpen(env, state)) {
+                state.put("lastStatus", "Auto Trading OFF; pending entry cancellation not yet confirmed");
+                saveState(key, state);
+                return;
+            }
+            JSONObject after = fetchPosition(env, state.optInt("productId", 0));
+            int afterSize = after == null ? 0 : after.optInt("size", 0);
+            if (afterSize != 0) {
                 state.put("status", "OPEN");
                 state.put("lastStatus", "Entry cancelled after Auto Trading was switched OFF; partial position still managed");
                 saveState(key, state);
@@ -326,7 +336,11 @@ public final class AutoTradingEngine {
         state.put("waitedCandles", waited);
         state.put("lastCandleTime", candleTime);
         if (waited >= 3) {
-            cancelEntryIfOpen(env, state);
+            if (!cancelEntryIfOpen(env, state)) {
+                state.put("lastStatus", "Three candles elapsed; cancellation not confirmed, retaining state and retrying safely");
+                saveState(key, state);
+                return;
+            }
             JSONObject after = fetchPosition(env, state.optInt("productId", 0));
             int afterSize = after == null ? 0 : after.optInt("size", 0);
             if (afterSize != 0) {
@@ -418,27 +432,40 @@ public final class AutoTradingEngine {
         }
     }
 
-    private void cancelEntryIfOpen(String env, JSONObject state) {
+    private boolean cancelEntryIfOpen(String env, JSONObject state) {
         long id = state.optLong("orderId", 0);
         try {
+            JSONObject order = null;
             if (id <= 0) {
                 String client = state.optString("clientOrderId", "");
-                if (client.isEmpty()) return;
+                if (client.isEmpty()) return false;
                 JSONObject lookup = new JSONObject(DeltaApiClient.request(app, env, "GET",
                         "/v2/orders/client_order_id/" + client, "", ""));
-                JSONObject found = lookup.optJSONObject("result");
-                if (found == null) return;
-                id = found.optLong("id", 0);
+                order = lookup.optJSONObject("result");
+                if (order == null) return false;
+                id = order.optLong("id", 0);
                 state.put("orderId", id);
                 saveState(stateKey(env, state.optString("symbol"), state.optString("timeframe")), state);
             }
-            if (id <= 0) return;
+            if (id <= 0) return false;
+            if (order == null) {
+                JSONObject lookup = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/orders/" + id, "", ""));
+                order = lookup.optJSONObject("result");
+            }
+            if (order == null) return false;
+            String current = order.optString("state", "");
+            if ("cancelled".equals(current) || "closed".equals(current)) return true;
             JSONObject body = new JSONObject();
             body.put("id", id);
             body.put("product_id", state.optInt("productId"));
             DeltaApiClient.request(app, env, "DELETE", "/v2/orders", "", body.toString());
+            JSONObject verify = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/orders/" + id, "", ""));
+            JSONObject checked = verify.optJSONObject("result");
+            return checked != null && ("cancelled".equals(checked.optString("state")) ||
+                    "closed".equals(checked.optString("state")));
         } catch (Exception e) {
             Log.w(TAG, "Entry cancel not confirmed: " + safeMessage(e));
+            return false;
         }
     }
 
@@ -449,7 +476,13 @@ public final class AutoTradingEngine {
             if (state == null) continue;
             String status = state.optString("status", "");
             if (status.startsWith("ENTRY_") || "open".equals(status) || "pending".equals(status)) {
-                cancelEntryIfOpen(env, state);
+                if (!cancelEntryIfOpen(env, state)) {
+                    try {
+                        state.put("lastStatus", "Auto Trading OFF; pending entry cancellation not confirmed");
+                        saveState(key, state);
+                    } catch (Exception ignored) { }
+                    continue;
+                }
                 try {
                     JSONObject pos = fetchPosition(env, state.optInt("productId"));
                     int size = pos == null ? 0 : pos.optInt("size", 0);
