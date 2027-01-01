@@ -98,8 +98,11 @@ public final class AutoTradingEngine {
             } catch (Exception e) {
                 try {
                     JSONObject failed = new JSONObject(json);
+                    String detail = safeMessage(e);
+                    String stage = detail.toLowerCase(Locale.US).contains("expired_contract") ?
+                            "CONTRACT_EXPIRED_RECONCILIATION_REQUIRED" : "ENGINE_ERROR";
                     diagnostic(failed.optString("environment", ""), failed.optJSONObject("product") == null ? "" : failed.optJSONObject("product").optString("symbol", ""),
-                            failed.optString("timeframe", ""), "ENGINE_ERROR", safeMessage(e));
+                            failed.optString("timeframe", ""), stage, detail);
                 } catch (Exception ignored) { }
                 Log.w(TAG, "Snapshot rejected: " + safeMessage(e));
             }
