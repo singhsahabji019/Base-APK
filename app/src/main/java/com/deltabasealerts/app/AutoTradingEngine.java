@@ -96,6 +96,11 @@ public final class AutoTradingEngine {
                 if (!DeltaApiClient.DEMO.equals(environment) && !DeltaApiClient.LIVE.equals(environment)) return;
                 processSnapshot(environment, event);
             } catch (Exception e) {
+                try {
+                    JSONObject failed = new JSONObject(json);
+                    diagnostic(failed.optString("environment", ""), failed.optJSONObject("product") == null ? "" : failed.optJSONObject("product").optString("symbol", ""),
+                            failed.optString("timeframe", ""), "ENGINE_ERROR", safeMessage(e));
+                } catch (Exception ignored) { }
                 Log.w(TAG, "Snapshot rejected: " + safeMessage(e));
             }
         });
