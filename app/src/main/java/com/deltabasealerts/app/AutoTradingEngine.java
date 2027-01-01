@@ -331,9 +331,22 @@ public final class AutoTradingEngine {
                 state.put("entryAveragePrice", order.optString("average_fill_price", ""));
                 saveState(key, state);
             } else {
-                state.put("status", "ENTRY_RECONCILE");
-                state.put("lastStatus", "Entry order filled/closed; waiting for exchange position to appear");
-                saveState(key, state);
+                int checks = state.optInt("reconcileChecks", 0);
+                if (candleTime > state.optLong("lastCandleTime", 0)) {
+                    checks++;
+                    state.put("reconcileChecks", checks);
+                    state.put("lastCandleTime", candleTime);
+                }
+                if (checks >= 3) {
+                    addHistory(env, state, "ENTRY_FILLED_NO_POSITION",
+                            "Order is closed but no open exchange position appeared after three completed candles",
+                            Double.NaN, String.valueOf(state.optLong("orderId", 0)));
+                    clearState(key);
+                } else {
+                    state.put("status", "ENTRY_RECONCILE");
+                    state.put("lastStatus", "Entry order closed; waiting for exchange position reconciliation " + checks + "/3");
+                    saveState(key, state);
+                }
             }
             return;
         }
