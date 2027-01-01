@@ -63,7 +63,7 @@ public final class AutoTradingEngine {
     }
     public String getDiagnostics(String environment) {
         validateEnvironment(environment);
-        return prefs.getString("diagnostics_" + environment, "{\\"stage\\":\\"WAITING\\",\\"detail\\":\\"Waiting for the next 10m/30m market scan\\"}");
+        return prefs.getString("diagnostics_" + environment, "{}");
     }
     private void diagnostic(String env, String symbol, String timeframe, String stage, String detail) {
         try {
