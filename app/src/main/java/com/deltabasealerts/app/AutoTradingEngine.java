@@ -126,6 +126,14 @@ public final class AutoTradingEngine {
         }
         if (!isEnabled(env)) { diagnostic(env,symbol,timeframe,"AUTO_OFF","Enable "+env.toUpperCase(Locale.US)+" Auto Trading"); return; }
         if (!isSupportedProduct(product)) { diagnostic(env,symbol,timeframe,"UNSUPPORTED_CONTRACT","Not an operational vanilla perpetual future with matching quote/settlement assets"); return; }
+        // Refresh product metadata from the SAME environment used for this order (Demo/Testnet or Live/Production).
+        JSONObject freshResponse = new JSONObject(DeltaApiClient.request(app, env, "GET", "/v2/products/" + symbol, "", ""));
+        JSONObject freshProduct = freshResponse.optJSONObject("result");
+        if (freshProduct == null || freshProduct.optInt("id", -1) != productId ||
+                !"live".equals(freshProduct.optString("state")) || !"operational".equals(freshProduct.optString("trading_status"))) {
+            diagnostic(env,symbol,timeframe,"CONTRACT_NOT_TRADABLE","This environment does not currently list this contract as live and operational; no order sent"); return;
+        }
+        product = freshProduct;
         JSONArray zones = event.optJSONArray("zones");
         if (zones == null) { diagnostic(env,symbol,timeframe,"NO_BASE_DATA","No Base Strategy zones were supplied"); return; }
         JSONObject signal = findEntrySignal(zones, event.optInt("lastIndex", -1));
@@ -206,7 +214,7 @@ public final class AutoTradingEngine {
             if (isDefinitiveRejection(postError)) {
                 clearState(key);
                 Log.w(TAG, "Entry order rejected by exchange: " + safeMessage(postError));
-                diagnostic(env,symbol,timeframe,"ORDER_REJECTED","Exchange rejected "+("bullish".equals(side)?"BUY":"SELL")+" order: "+safeMessage(postError));
+                diagnostic(env,symbol,timeframe,(safeMessage(postError).contains("expired_contract")?"CONTRACT_EXPIRED":"ORDER_REJECTED"),"Exchange rejected "+("bullish".equals(side)?"BUY":"SELL")+" order: "+safeMessage(postError));
                 return;
             }
             try {
