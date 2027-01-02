@@ -43,5 +43,7 @@ for (const token of ["AndroidKeyStore","AES/GCM/NoPadding","HmacSHA256","cdn-ind
   assert.ok(api.includes(token), "API client security/environment contract missing: " + token);
 assert.ok(monitor.includes("loopDemoTrading") && monitor.includes("loopLiveNotifications"), "Demo and Live scanners must run independently");
 assert.ok(monitor.includes("publishDemoStatus") && monitor.includes("demoRejectedProducts"), "Demo catalogue diagnostics must publish raw/eligible/rejected counts");
+assert.ok(monitor.includes("demoRequestWatchdog") && monitor.includes("no response from testnet /v2/products"), "Demo catalogue timeout/retry watchdog missing");
+assert.ok(api.includes("PUBLIC_IO") && api.includes("PUBLIC_IO.execute"), "Public Demo catalogue requests must not be blocked by private trading API queue");
 assert.ok(service.includes("reportDemoCatalogueStatus"), "Native Demo catalogue diagnostics bridge missing");
 console.log("App contract checks passed (UI, JavaScript syntax, 10m-only alerts, independent scanners, Demo catalogue diagnostics, manifest, secure API transport).");
