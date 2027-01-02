@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        createChannel();
+        if (BuildConfig.APP_MODE.equals("notifications")) createChannel();
         readAlertIntent(getIntent());
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { dispatchPendingChart(); }
+            @Override public void onPageFinished(WebView view, String url) { web.evaluateJavascript("window.setAppMode && window.setAppMode('" + BuildConfig.APP_MODE + "')", null); dispatchPendingChart(); }
         });
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(this), "AndroidBridge");
@@ -69,12 +69,10 @@ public class MainActivity extends Activity {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel c = new NotificationChannel(CHANNEL, "Base Strategy Alerts", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel c = new NotificationChannel(CHANNEL, "Base Strategy Alerts (silent)", NotificationManager.IMPORTANCE_HIGH);
             c.setDescription("Delta Base Alerts strategy notifications");
             c.enableVibration(true);
-            c.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            c.setSound(null, null);
             ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(c);
         }
     }
@@ -168,7 +166,7 @@ public class MainActivity extends Activity {
             return getSharedPreferences("market_monitor", MODE_PRIVATE).getString("scan_status", "{}");
         }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
+            if (!BuildConfig.APP_MODE.equals("notifications") || symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
             runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
         }
     }
@@ -189,7 +187,7 @@ public class MainActivity extends Activity {
         Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(label)
             .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi)
             .setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
-            .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE).build();
+            .setDefaults(Notification.DEFAULT_VIBRATE).build();
         ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).notify(requestCode, notification);
     }
 
