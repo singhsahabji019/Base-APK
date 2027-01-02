@@ -27,6 +27,7 @@ assert.ok(manifest.includes("FOREGROUND_SERVICE_DATA_SYNC"), "Foreground service
 assert.ok(manifest.includes("MarketMonitorService"), "Market monitor service not declared");
 const java = read("app/src/main/java/com/deltabasealerts/app/MainActivity.java");
 assert.ok(java.includes("file:///android_asset/index.html"), "Main chart asset not loaded");
+assert.ok(java.includes("setDefaults(0).setSound(null)"), "MainActivity notifications must be silent");
 assert.ok(java.includes('!"10m".equals(timeframe)'), "Notification timeframe must be restricted to 10m");
 const engine = read("app/src/main/java/com/deltabasealerts/app/AutoTradingEngine.java");
 for (const token of ["setEnabled","ENTRY_UNKNOWN","shouldCancelEntry","reduce_only","market_order","hasAnyStateForProduct","availableBalance * 0.10","leverage","EXIT_PENDING","STOP_LOSS","PROFIT_BOOKING","realizedPnl"])
@@ -36,7 +37,12 @@ for (const token of ["setAutoTradingEnabled","isAutoTradingEnabled","getAutoTrad
   assert.ok(activity.includes(token), "Auto Trading UI bridge missing: " + token);
 const service = read("app/src/main/java/com/deltabasealerts/app/MarketMonitorService.java");
 assert.ok(service.includes("onMarketSnapshot") && service.includes("shouldMonitorAutoTrading"), "Market monitor to engine bridge missing");
-assert.ok(!html.includes('id="prev"') && !html.includes('id="next"') && !html.includes('id="play"') && !html.includes('id="flip"'), "Unneeded chart controls must be removed");
+assert.ok(service.includes("alerts.enableVibration(false)") && service.includes("setDefaults(0).setSound(null)"), "Strategy notifications must have no sound or vibration");
+for (const id of ["prev","next","playPause","ema","reset","flip","tf","coinSearch"])
+  assert.ok(html.includes('id="' + id + '"'), "Missing chart control: " + id);
+assert.ok(html.includes('id="tradebar"'), "Trading control container must be identifiable and hidden in Notifications mode");
+assert.ok(html.includes("body[data-app-mode='notifications'] .tradebar"), "Trading controls must be hidden in Notifications mode");
+assert.ok(html.includes("transition:transform .26s cubic-bezier"), "Chart toggles must animate when pressed");
 assert.ok(html.includes("tf='10m'"), "Chart must open at 10m by default");
 for (const period of [200,100,50,31,21,9,5]) assert.ok(html.includes("period:"+period), "Missing EMA "+period);
 assert.ok(html.includes("period:5,color:'#f44336'"), "5 EMA must be red");
