@@ -26,7 +26,7 @@ jobs:
         run: |
           node app/src/test-js/base-strategy.test.js
           node app/src/test-js/app-contract.test.js
-      - name: Build both APK variants
+      - name: Build Notifications APK only
         run: |
           gradle testNotificationsDebugUnitTest assembleNotificationsDebug
           cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.3.0.apk
