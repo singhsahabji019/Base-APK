@@ -45,5 +45,7 @@ assert.ok(monitor.includes("loopDemoTrading") && monitor.includes("loopLiveNotif
 assert.ok(monitor.includes("publishDemoStatus") && monitor.includes("demoRejectedProducts"), "Demo catalogue diagnostics must publish raw/eligible/rejected counts");
 assert.ok(monitor.includes("demoRequestWatchdog") && monitor.includes("no response from testnet /v2/products"), "Demo catalogue timeout/retry watchdog missing");
 assert.ok(api.includes("PUBLIC_IO") && api.includes("PUBLIC_IO.execute"), "Public Demo catalogue requests must not be blocked by private trading API queue");
+assert.ok(api.includes("attempt <= 3") && api.includes("Demo catalogue failed after 3 attempts"), "Demo catalogue must retry and report precise failure diagnostics");
+assert.ok(api.includes("getResponseCode") && api.includes("HTTP "), "Demo catalogue HTTP response diagnostics missing");
 assert.ok(service.includes("reportDemoCatalogueStatus"), "Native Demo catalogue diagnostics bridge missing");
 console.log("App contract checks passed (UI, JavaScript syntax, 10m-only alerts, independent scanners, Demo catalogue diagnostics, manifest, secure API transport).");
