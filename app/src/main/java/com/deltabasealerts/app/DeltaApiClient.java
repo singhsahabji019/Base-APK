@@ -37,7 +37,9 @@ public final class DeltaApiClient {
     private static final String PREFS = "delta_secure_credentials";
     private static final String KEYSTORE = "AndroidKeyStore";
     private static final String PREFIX = "delta_";
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = Executors.newFixedThreadPool(3);
+    // Keep public Demo catalogue reads independent of credentialed account/order requests.
+    private static final ExecutorService PUBLIC_IO = Executors.newSingleThreadExecutor();
 
     public interface Callback { void onResult(String json, String error); }
 
@@ -209,7 +211,7 @@ public final class DeltaApiClient {
     }
 
     public static void requestPublicAsync(String environment, String path, Callback callback) {
-        IO.execute(() -> {
+        PUBLIC_IO.execute(() -> {
             try {
                 String result = requestPublic(environment, path);
                 if (callback != null) callback.onResult(result, null);
