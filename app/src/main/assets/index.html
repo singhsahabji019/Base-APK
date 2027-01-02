@@ -14,6 +14,7 @@
   <div id="apiResult" class="status">Credentials are encrypted on this device. Demo and Live Auto Trading default OFF. Use separate environment API keys with Trading permission and an allowed IP; never paste keys into chat.</div>
 </section>
 <script>
+window.setAppMode=function(mode){document.body.dataset.appMode=mode;if(mode==='notifications'){['tradebar','tradeDiagnostics','historyPanel','apiPanel'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});}};
 const API='https://api.india.delta.exchange';let products=[],idx=0,tf='5m',timer=null,playing=true,emaOn=false,flipOn=false,chart,series,emaSeries,bars=[],zoneLines=[],lastAlertKey='',currentZone=null;const $=id=>document.getElementById(id);const setStatus=t=>$('status').textContent=t;
 chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#000'},textColor:'#ddd'},grid:{vertLines:{color:'#171717'},horzLines:{color:'#171717'}},rightPriceScale:{borderColor:'#333'},timeScale:{borderColor:'#333',timeVisible:true}});series=chart.addCandlestickSeries({upColor:'#18b981',downColor:'#ea3943',borderUpColor:'#18b981',borderDownColor:'#ea3943',wickUpColor:'#18b981',wickDownColor:'#ea3943'});emaSeries=chart.addLineSeries({color:'#f5c542',lineWidth:2,visible:false});
 const zoneCanvas=document.createElement('canvas');zoneCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';$('chart').appendChild(zoneCanvas);
