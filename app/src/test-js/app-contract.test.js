@@ -15,7 +15,7 @@ function checkInlineScripts(file) {
 checkInlineScripts("app/src/main/assets/index.html");
 checkInlineScripts("app/src/main/assets/monitor.html");
 const html = read("app/src/main/assets/index.html");
-for (const id of ["chart","prev","next","play","tf","ema","flip","apiSetup","apiPanel","apiEnvironment","saveApi","checkApi","clearApi"])
+for (const id of ["chart","tf","ema","reset","coinSearch","suggestions","apiSetup","apiPanel","apiEnvironment","saveApi","checkApi","clearApi"])
   assert.ok(html.includes('id="' + id + '"'), "Missing UI element: " + id);
 const monitor = read("app/src/main/assets/monitor.html");
 assert.ok(monitor.includes("emit(p.symbol,'10m',600"), "10m alert scan missing");
@@ -36,7 +36,11 @@ for (const token of ["setAutoTradingEnabled","isAutoTradingEnabled","getAutoTrad
   assert.ok(activity.includes(token), "Auto Trading UI bridge missing: " + token);
 const service = read("app/src/main/java/com/deltabasealerts/app/MarketMonitorService.java");
 assert.ok(service.includes("onMarketSnapshot") && service.includes("shouldMonitorAutoTrading"), "Market monitor to engine bridge missing");
-assert.ok(html.includes('id="demoAuto"') && html.includes('id="liveAuto"') && html.includes('id="tradeHistory"'), "Demo/Live controls or history UI missing");
+assert.ok(!html.includes('id="prev"') && !html.includes('id="next"') && !html.includes('id="play"') && !html.includes('id="flip"'), "Unneeded chart controls must be removed");
+assert.ok(html.includes("tf='10m'"), "Chart must open at 10m by default");
+for (const period of [200,100,50,31,21,9,5]) assert.ok(html.includes("period:"+period), "Missing EMA "+period);
+assert.ok(html.includes("period:5,color:'#f44336'"), "5 EMA must be red");
+assert.ok(html.includes("function selectCoin") && html.includes("chart.timeScale().fitContent()"), "Coin search selection and chart reset missing");
 assert.ok(monitor.includes("MonitorBridge.onMarketSnapshot") && monitor.includes("breakoutTime"), "Completed candle snapshots missing");
 const api = read("app/src/main/java/com/deltabasealerts/app/DeltaApiClient.java");
 for (const token of ["AndroidKeyStore","AES/GCM/NoPadding","HmacSHA256","cdn-ind.testnet.deltaex.org","api.india.delta.exchange"])
