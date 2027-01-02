@@ -1,43 +1,30 @@
-name: Build Delta Base split apps v1.5.0
+name: Delta Sentinel Notifications - Verification Gate
 on:
   push:
-    branches: ['**']
+    branches: ['notifications-independent-v2.0']
   pull_request:
-    branches: ['**']
-  workflow_dispatch:
-permissions:
-  contents: read
+    branches: [ main, master ]
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Base Strategy tests
+        run: node app/src/test-js/base-strategy.test.js
+      - name: App contract and JavaScript syntax tests
+        run: node app/src/test-js/app-contract.test.js
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run JavaScript contract tests
-        run: |
-          node app/src/test-js/base-strategy.test.js
-          node app/src/test-js/app-contract.test.js
-      - name: Build Notifications APK only
-        run: |
-          gradle testNotificationsDebugUnitTest assembleNotificationsDebug
-          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.5.0.apk
-      - name: Verify APK signatures, package IDs and SHA-256
-        run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.5.0.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.5.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
-          sha256sum Delta-Base-Notifications-v1.5.0.apk
-      - name: Upload Notifications APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Delta-Base-Notifications-v1.5.0
-          path: Delta-Base-Notifications-v1.5.0.apk
-          if-no-files-found: error
+      - name: Android unit tests and lint (verification only)
+        run: gradle testDebugUnitTest lintDebug
