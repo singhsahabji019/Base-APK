@@ -1,4 +1,4 @@
-name: Build Delta Base split apps v1.4.0
+name: Build Delta Base split apps v1.5.0
 on:
   push:
     branches: ['**']
@@ -29,15 +29,15 @@ jobs:
       - name: Build Notifications APK only
         run: |
           gradle testNotificationsDebugUnitTest assembleNotificationsDebug
-          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.4.0.apk
+          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.5.0.apk
       - name: Verify APK signatures, package IDs and SHA-256
         run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.4.0.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.4.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
-          sha256sum Delta-Base-Notifications-v1.4.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.5.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.5.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
+          sha256sum Delta-Base-Notifications-v1.5.0.apk
       - name: Upload Notifications APK
         uses: actions/upload-artifact@v4
         with:
-          name: Delta-Base-Notifications-v1.4.0
-          path: Delta-Base-Notifications-v1.4.0.apk
+          name: Delta-Base-Notifications-v1.5.0
+          path: Delta-Base-Notifications-v1.5.0.apk
           if-no-files-found: error
