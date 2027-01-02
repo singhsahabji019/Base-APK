@@ -4,11 +4,11 @@ android {
     namespace 'com.deltabasealerts.app'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.deltabasealerts.app.v8'
+        applicationId 'com.deltabasealerts.app.v9'
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName '1.1.1'
+        versionCode 13
+        versionName '1.1.2'
     }
 }
 
