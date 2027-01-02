@@ -3,12 +3,30 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.deltabasealerts.app'
     compileSdk 35
+    buildFeatures { buildConfig true }
     defaultConfig {
-        applicationId 'com.deltabasealerts.app.v9'
+        applicationId 'com.deltabasealerts.app.v10'
         minSdk 26
         targetSdk 35
-        versionCode 13
-        versionName '1.1.2'
+        versionCode 14
+        versionName '1.2.0'
+    }
+    flavorDimensions += 'appMode'
+    productFlavors {
+        notifications {
+            dimension 'appMode'
+            applicationIdSuffix '.notifications'
+            versionNameSuffix '-Notifications'
+            buildConfigField 'String', 'APP_MODE', '"notifications"'
+            manifestPlaceholders = [appLabel: 'Delta Base Notifications v1.2.0', appIcon: '@drawable/ic_delta_notifications_v120']
+        }
+        trader {
+            dimension 'appMode'
+            applicationIdSuffix '.trader'
+            versionNameSuffix '-Trader'
+            buildConfigField 'String', 'APP_MODE', '"trader"'
+            manifestPlaceholders = [appLabel: 'Delta Base Trader v1.2.0', appIcon: '@drawable/ic_delta_trader_v120']
+        }
     }
 }
 
