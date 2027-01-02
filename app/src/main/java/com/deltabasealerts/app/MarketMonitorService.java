@@ -50,16 +50,18 @@ public class MarketMonitorService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(STATUS, "Market monitoring", NotificationManager.IMPORTANCE_LOW));
-            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (10m only)", NotificationManager.IMPORTANCE_HIGH);
+            if (BuildConfig.APP_MODE.equals("notifications")) {
+            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (silent, 10m only)", NotificationManager.IMPORTANCE_HIGH);
             alerts.setDescription("Bullish and bearish Base retest notifications from completed 10-minute candles only.");
             alerts.enableVibration(true);
-            alerts.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            alerts.setSound(null, null);
             nm.createNotificationChannel(alerts);
+            }
         }
     }
 
     class Bridge {
+        @JavascriptInterface public String getAppMode() { return BuildConfig.APP_MODE; }
         @JavascriptInterface public boolean shouldMonitorAutoTrading(String environment, String symbol, String timeframe) {
             try {
                 AutoTradingEngine engine = AutoTradingEngine.get(getApplicationContext());
@@ -86,7 +88,7 @@ public class MarketMonitorService extends Service {
                 });
         }
         @JavascriptInterface public void onMarketSnapshot(String payload) {
-            AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
+            if (BuildConfig.APP_MODE.equals("trader")) AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
         }
         @JavascriptInterface public void reportScanStatus(int products, int tradingProducts, int errors, String demoError) {
             org.json.JSONObject status;
@@ -103,7 +105,7 @@ public class MarketMonitorService extends Service {
             getSharedPreferences("market_monitor", MODE_PRIVATE).edit().putString("scan_status", status.toString()).apply();
         }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
+            if (!BuildConfig.APP_MODE.equals("notifications") || symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
             Intent i = new Intent(MarketMonitorService.this, MainActivity.class);
             i.putExtra("symbol", symbol); i.putExtra("timeframe", timeframe);
@@ -116,7 +118,7 @@ public class MarketMonitorService extends Service {
             Notification n = new Notification.Builder(MarketMonitorService.this, ALERTS)
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE).build();
+                .setDefaults(Notification.DEFAULT_VIBRATE).build();
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(id, n);
         }
     }
