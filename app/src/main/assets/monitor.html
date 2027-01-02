@@ -1,5 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><script src="base-strategy.js"></script></head><body><script>
-/* Live notifications and authenticated Demo trading use completely separate market feeds. */
+/* Separate build flavours run only their own module: live notifications OR Demo trading. */
+const APP_MODE=window.MonitorBridge&&MonitorBridge.getAppMode?MonitorBridge.getAppMode():'notifications';
 const LIVE_API='https://api.india.delta.exchange',DEMO_API='https://cdn-ind.testnet.deltaex.org',seen=new Set(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const candleCache=new Map(),CACHE_LIMIT=1800;
 async function getBarsFrom(api,symbol,resolution,days=5){const key=api+'|'+symbol+'|'+resolution,now=Math.floor(Date.now()/1000),cached=candleCache.get(key),start=cached?Math.max(now-7200,cached[cached.length-1].time-600):now-days*86400;const r=await fetch(api+'/v2/history/candles?resolution='+resolution+'&symbol='+encodeURIComponent(symbol)+'&start='+start+'&end='+now,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();const fresh=(j.result||[]).map(x=>({time:Number(x.time??x.t),open:Number(x.open??x.o),high:Number(x.high??x.h),low:Number(x.low??x.l),close:Number(x.close??x.c)})).filter(x=>x.time&&[x.open,x.high,x.low,x.close].every(Number.isFinite));const merged=new Map((cached||[]).map(x=>[x.time,x]));for(const x of fresh)merged.set(x.time,x);const out=[...merged.values()].sort((a,b)=>a.time-b.time).slice(-CACHE_LIMIT);candleCache.set(key,out);return out}
@@ -17,5 +18,7 @@ async function scanLiveNotificationProduct(p){const five=await getBarsFrom(LIVE_
 async function scanDemoTradingProduct(p){if(!MonitorBridge.shouldMonitorAutoTrading('demo',p.symbol,'10m'))return;const five=await getBarsFrom(DEMO_API,p.symbol,'5m',5),now=Math.floor(Date.now()/1000),ev=BaseStrategy.evaluate(aggregate10m(five,now),600,now);sendDemoSnapshot(p,ev)}
 async function loopLiveNotifications(){for(;;){try{const products=await loadLiveProducts();let i=0;const worker=async()=>{while(i<products.length){const p=products[i++];try{await scanLiveNotificationProduct(p)}catch(e){scanErrors++}if(i%10===0)publishDemoStatus()}};await Promise.all([worker(),worker(),worker(),worker()]);}catch(e){scanErrors++;}publishDemoStatus();await sleep(30000)}}
 async function loopDemoTrading(){for(;;){try{requestDemoProducts();let j=0;const worker=async()=>{while(j<demoProducts.length){const p=demoProducts[j++];try{await scanDemoTradingProduct(p)}catch(e){scanErrors++;demoProductError='Demo candle scan error for '+p.symbol+': '+e.message}if(j%3===0)publishDemoStatus()}};await Promise.all([worker(),worker()])}catch(e){scanErrors++;demoProductError='Demo scanner error: '+e.message}publishDemoStatus();await sleep(30000)}}
-publishDemoStatus();requestDemoProducts();loopLiveNotifications();loopDemoTrading();
+publishDemoStatus();
+if(APP_MODE==='notifications'){loopLiveNotifications();}
+else if(APP_MODE==='trader'){requestDemoProducts();loopDemoTrading();}
 </script></body></html>
