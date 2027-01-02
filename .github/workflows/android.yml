@@ -1,9 +1,9 @@
-name: Build Delta Base Alerts v1.1.2 Demo API Diagnostics
+name: Build Delta Base split apps v1.2.0
 on:
   push:
-    branches: [ '**' ]
+    branches: ['**']
   pull_request:
-    branches: [ '**' ]
+    branches: ['**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,16 +22,31 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build installable debug APK
+      - name: Run JavaScript contract tests
         run: |
-          gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Delta-Base-Alerts-v1.1.2-Demo-API-Diagnostics.apk
-      - name: Verify APK signature
+          node app/src/test-js/base-strategy.test.js
+          node app/src/test-js/app-contract.test.js
+      - name: Build both APK variants
         run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/Delta-Base-Alerts-v1.1.2-Demo-API-Diagnostics.apk
-      - name: Upload debug APK
+          gradle testNotificationsDebugUnitTest testTraderDebugUnitTest assembleNotificationsDebug assembleTraderDebug
+          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.2.0.apk
+          cp app/build/outputs/apk/trader/debug/app-trader-debug.apk Delta-Base-Trader-v1.2.0.apk
+      - name: Verify APK signatures, package IDs and SHA-256
+        run: |
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.2.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Trader-v1.2.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.2.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Trader-v1.2.0.apk | grep "package: name='com.deltabasealerts.app.v10.trader'"
+          sha256sum Delta-Base-Notifications-v1.2.0.apk Delta-Base-Trader-v1.2.0.apk
+      - name: Upload Notifications APK
         uses: actions/upload-artifact@v4
         with:
-          name: Delta-Base-Alerts-v1.1.2-Demo-API-Diagnostics
-          path: app/build/outputs/apk/debug/Delta-Base-Alerts-v1.1.2-Demo-API-Diagnostics.apk
+          name: Delta-Base-Notifications-v1.2.0
+          path: Delta-Base-Notifications-v1.2.0.apk
+          if-no-files-found: error
+      - name: Upload Trader APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Delta-Base-Trader-v1.2.0
+          path: Delta-Base-Trader-v1.2.0.apk
           if-no-files-found: error
