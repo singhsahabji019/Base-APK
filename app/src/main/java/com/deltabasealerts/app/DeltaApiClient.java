@@ -187,27 +187,50 @@ public final class DeltaApiClient {
         validateEnvironment(environment);
         if (path == null || !path.equals("/v2/products"))
             throw new IllegalArgumentException("Only the public products catalogue is allowed");
-        HttpURLConnection connection = (HttpURLConnection)new URL(baseUrl(environment) + path).openConnection();
-        connection.setRequestMethod("GET");
-        connection.setConnectTimeout(12000);
-        connection.setReadTimeout(15000);
-        connection.setRequestProperty("Accept", "application/json");
-        connection.setRequestProperty("User-Agent", "DeltaBaseAlerts-Android");
-        int code = connection.getResponseCode();
-        InputStream stream = code >= 200 && code < 400 ? connection.getInputStream() : connection.getErrorStream();
-        StringBuilder response = new StringBuilder();
-        if (stream != null) {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) response.append(line);
+        String endpoint = baseUrl(environment) + path;
+        Exception last = null;
+        long started = System.currentTimeMillis();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection)new URL(endpoint).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(12000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty("User-Agent", "DeltaBaseAlerts-Android/1.1.2");
+                int code = connection.getResponseCode();
+                InputStream stream = code >= 200 && code < 400 ? connection.getInputStream() : connection.getErrorStream();
+                StringBuilder response = new StringBuilder();
+                if (stream != null) {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) response.append(line);
+                    }
+                }
+                String result = response.toString();
+                if (code < 200 || code >= 300)
+                    throw new IllegalStateException("Demo catalogue HTTP " + code + " from " + endpoint + " (attempt " + attempt + "/3): " + result);
+                JSONObject parsed = new JSONObject(result);
+                if (!parsed.optBoolean("success", false))
+                    throw new IllegalStateException("Demo catalogue API success=false from " + endpoint + ": " + result);
+                if (!(parsed.opt("result") instanceof org.json.JSONArray))
+                    throw new IllegalStateException("Demo catalogue response has no result array from " + endpoint + ": " + result);
+                return result;
+            } catch (Exception e) {
+                last = e;
+                if (attempt < 3) {
+                    try { Thread.sleep(attempt * 1500L); }
+                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw interrupted; }
+                }
+            } finally {
+                if (connection != null) connection.disconnect();
             }
         }
-        connection.disconnect();
-        String result = response.toString();
-        if (code < 200 || code >= 300) throw new IllegalStateException("Demo public products HTTP " + code + ": " + result);
-        JSONObject parsed = new JSONObject(result);
-        if (!parsed.optBoolean("success", false)) throw new IllegalStateException("Demo public products API rejected request: " + result);
-        return result;
+        throw new IllegalStateException("Demo catalogue failed after 3 attempts in " +
+                (System.currentTimeMillis() - started) + "ms: " +
+                (last == null ? "unknown network error" : last.getMessage()), last);
     }
 
     public static void requestPublicAsync(String environment, String path, Callback callback) {
