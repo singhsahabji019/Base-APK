@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel c = new NotificationChannel(CHANNEL, "Base Strategy Alerts (silent)", NotificationManager.IMPORTANCE_HIGH);
             c.setDescription("Delta Base Alerts strategy notifications");
-            c.enableVibration(true);
+            c.enableVibration(false);
             c.setSound(null, null);
             ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(c);
         }
@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
         Notification notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(label)
             .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi)
             .setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH)
-            .setDefaults(Notification.DEFAULT_VIBRATE).build();
+            .setDefaults(0).setSound(null).build();
         ((NotificationManager)getSystemService(Context.NOTIFICATION_SERVICE)).notify(requestCode, notification);
     }
 
