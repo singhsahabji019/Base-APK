@@ -1,12 +1,11 @@
-name: Build Delta Base Alerts APK
+name: Delta Sentinel Notifications - Verification Only
 on:
-  workflow_dispatch:
   push:
-    branches: ['**']
+    branches: ['notifications-independent-v2.0']
   pull_request:
     branches: [ main, master ]
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -27,20 +26,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run Android unit tests and lint
+      - name: Run Android unit tests and lint (no APK build)
         run: gradle testDebugUnitTest lintDebug
-      - name: Build debug APK
-        run: |
-          gradle assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk Delta-Base-Alerts-debug.apk
-      - name: Verify APK signature, package and checksum
-        run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.deltabasealerts.app.v2'"
-          sha256sum Delta-Base-Alerts-debug.apk
-      - name: Upload installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Delta-Base-Alerts-debug
-          path: Delta-Base-Alerts-debug.apk
