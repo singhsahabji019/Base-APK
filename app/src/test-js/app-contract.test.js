@@ -22,6 +22,10 @@ assert.ok(monitor.includes("emit(p.symbol,'10m',600"), "10m alert scan missing")
 assert.ok(!monitor.includes("emit(p.symbol,'30m',1800"), "30m alerts must be disabled");
 assert.ok(monitor.includes("last.close<=e50"), "Bullish EMA50 filter missing");
 assert.ok(monitor.includes("last.close>=e50"), "Bearish EMA50 filter missing");
+assert.ok(monitor.includes("bullishEmaStack=e9>e21&&e21>e50"), "Buy alerts must require EMA9 > EMA21 > EMA50");
+assert.ok(monitor.includes("bearishEmaStack=e9<e21&&e21<e50"), "Sell alerts must require EMA9 < EMA21 < EMA50");
+assert.ok(monitor.includes("!bullishEmaStack||last.close<=e50"), "Buy EMA stack and EMA50 price filters must both apply");
+assert.ok(monitor.includes("!bearishEmaStack||last.close>=e50"), "Sell EMA stack and EMA50 price filters must both apply");
 const manifest = read("app/src/main/AndroidManifest.xml");
 assert.ok(manifest.includes("FOREGROUND_SERVICE_DATA_SYNC"), "Foreground service permission missing");
 assert.ok(manifest.includes("MarketMonitorService"), "Market monitor service not declared");
