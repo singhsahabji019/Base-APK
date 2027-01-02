@@ -12,7 +12,7 @@ import android.media.AudioAttributes;
 public class MarketMonitorService extends Service {
     private static final String STATUS = "market_monitor_status";
     private static final String ALERTS = "base_strategy_alerts";
-    private static final String[] ALERT_TIMEFRAMES = {"10m", "30m"};
+    private static final String[] ALERT_TIMEFRAMES = {"10m"};
     private WebView monitor;
     private PowerManager.WakeLock wakeLock;
     private Handler handler;
@@ -26,7 +26,7 @@ public class MarketMonitorService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, STATUS) : new Notification.Builder(this);
         startForeground(900, builder.setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("Delta Base Alerts")
-            .setContentText("Background monitoring • Alerts: 10m and 30m").setContentIntent(pi).setOngoing(true).build());
+            .setContentText("Background monitoring • Alerts: 10m only").setContentIntent(pi).setOngoing(true).build());
         PowerManager pm = (PowerManager)getSystemService(POWER_SERVICE);
         if (pm != null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":MarketMonitor");
@@ -50,8 +50,8 @@ public class MarketMonitorService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             nm.createNotificationChannel(new NotificationChannel(STATUS, "Market monitoring", NotificationManager.IMPORTANCE_LOW));
-            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (10m and 30m)", NotificationManager.IMPORTANCE_HIGH);
-            alerts.setDescription("Bullish and bearish Base retest notifications from completed 10-minute and 30-minute candles.");
+            NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (10m only)", NotificationManager.IMPORTANCE_HIGH);
+            alerts.setDescription("Bullish and bearish Base retest notifications from completed 10-minute candles only.");
             alerts.enableVibration(true);
             alerts.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -89,13 +89,21 @@ public class MarketMonitorService extends Service {
             AutoTradingEngine.get(getApplicationContext()).onMarketSnapshot(payload);
         }
         @JavascriptInterface public void reportScanStatus(int products, int tradingProducts, int errors, String demoError) {
-            org.json.JSONObject status = new org.json.JSONObject();
+            org.json.JSONObject status;
+            try { status = new org.json.JSONObject(getSharedPreferences("market_monitor", MODE_PRIVATE).getString("scan_status", "{}")); } catch (Exception ignored) { status = new org.json.JSONObject(); }
             try { status.put("liveNotificationProducts", products); status.put("demoTradingProducts", tradingProducts); status.put("products", tradingProducts); status.put("errors", errors); status.put("demoError", demoError == null ? "" : demoError); status.put("updatedAt", System.currentTimeMillis()); }
             catch (Exception ignored) { }
             getSharedPreferences("market_monitor", MODE_PRIVATE).edit().putString("scan_status", status.toString()).apply();
         }
+        @JavascriptInterface public void reportDemoCatalogueStatus(int raw, int eligible, int rejected, String error) {
+            org.json.JSONObject status;
+            try { status = new org.json.JSONObject(getSharedPreferences("market_monitor", MODE_PRIVATE).getString("scan_status", "{}")); } catch (Exception ignored) { status = new org.json.JSONObject(); }
+            try { status.put("demoRawProducts", raw); status.put("demoTradingProducts", eligible); status.put("demoRejectedProducts", rejected); status.put("demoError", error == null ? "" : error); status.put("updatedAt", System.currentTimeMillis()); }
+            catch (Exception ignored) { }
+            getSharedPreferences("market_monitor", MODE_PRIVATE).edit().putString("scan_status", status.toString()).apply();
+        }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
+            if (symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
             Intent i = new Intent(MarketMonitorService.this, MainActivity.class);
             i.putExtra("symbol", symbol); i.putExtra("timeframe", timeframe);
