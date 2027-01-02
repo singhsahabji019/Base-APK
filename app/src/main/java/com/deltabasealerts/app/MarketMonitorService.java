@@ -11,7 +11,7 @@ import android.media.AudioAttributes;
 
 public class MarketMonitorService extends Service {
     private static final String STATUS = "market_monitor_status";
-    private static final String ALERTS = "base_strategy_alerts";
+    private static final String ALERTS = "base_strategy_alerts_silent_v150";
     private static final String[] ALERT_TIMEFRAMES = {"10m"};
     private WebView monitor;
     private PowerManager.WakeLock wakeLock;
