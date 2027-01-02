@@ -24,7 +24,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView web;
-    private static final String CHANNEL = "base_strategy_alerts";
+    private static final String CHANNEL = "base_strategy_alerts_silent_v150";
     private String pendingSymbol = "";
     private String pendingTimeframe = "";
 
