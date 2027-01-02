@@ -168,13 +168,13 @@ public class MainActivity extends Activity {
             return getSharedPreferences("market_monitor", MODE_PRIVATE).getString("scan_status", "{}");
         }
         @JavascriptInterface public void showAlert(String symbol, String timeframe, String side, double price) {
-            if (symbol == null || timeframe == null || side == null || !("10m".equals(timeframe) || "30m".equals(timeframe))) return;
+            if (symbol == null || timeframe == null || side == null || !"10m".equals(timeframe)) return;
             runOnUiThread(() -> postAlert(symbol, timeframe, side, price));
         }
     }
 
     private void postAlert(String symbol, String timeframe, String side, double price) {
-        if (!("10m".equals(timeframe) || "30m".equals(timeframe))) return;
+        if (!"10m".equals(timeframe)) return;
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         Intent open = new Intent(this, MainActivity.class);
