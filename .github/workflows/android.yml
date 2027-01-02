@@ -1,4 +1,4 @@
-name: Build Delta Base split apps v1.2.0
+name: Build Delta Base split apps v1.3.0
 on:
   push:
     branches: ['**']
@@ -28,25 +28,16 @@ jobs:
           node app/src/test-js/app-contract.test.js
       - name: Build both APK variants
         run: |
-          gradle testNotificationsDebugUnitTest testTraderDebugUnitTest assembleNotificationsDebug assembleTraderDebug
-          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.2.0.apk
-          cp app/build/outputs/apk/trader/debug/app-trader-debug.apk Delta-Base-Trader-v1.2.0.apk
+          gradle testNotificationsDebugUnitTest assembleNotificationsDebug
+          cp app/build/outputs/apk/notifications/debug/app-notifications-debug.apk Delta-Base-Notifications-v1.3.0.apk
       - name: Verify APK signatures, package IDs and SHA-256
         run: |
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.2.0.apk
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Trader-v1.2.0.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.2.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Trader-v1.2.0.apk | grep "package: name='com.deltabasealerts.app.v10.trader'"
-          sha256sum Delta-Base-Notifications-v1.2.0.apk Delta-Base-Trader-v1.2.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose Delta-Base-Notifications-v1.3.0.apk
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging Delta-Base-Notifications-v1.3.0.apk | grep "package: name='com.deltabasealerts.app.v10.notifications'"
+          sha256sum Delta-Base-Notifications-v1.3.0.apk
       - name: Upload Notifications APK
         uses: actions/upload-artifact@v4
         with:
-          name: Delta-Base-Notifications-v1.2.0
-          path: Delta-Base-Notifications-v1.2.0.apk
-          if-no-files-found: error
-      - name: Upload Trader APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Delta-Base-Trader-v1.2.0
-          path: Delta-Base-Trader-v1.2.0.apk
+          name: Delta-Base-Notifications-v1.3.0
+          path: Delta-Base-Notifications-v1.3.0.apk
           if-no-files-found: error
