@@ -53,7 +53,7 @@ public class MarketMonitorService extends Service {
             if (BuildConfig.APP_MODE.equals("notifications")) {
             NotificationChannel alerts = new NotificationChannel(ALERTS, "Base Strategy Alerts (silent, 10m only)", NotificationManager.IMPORTANCE_HIGH);
             alerts.setDescription("Bullish and bearish Base retest notifications from completed 10-minute candles only.");
-            alerts.enableVibration(true);
+            alerts.enableVibration(false);
             alerts.setSound(null, null);
             nm.createNotificationChannel(alerts);
             }
@@ -118,7 +118,7 @@ public class MarketMonitorService extends Service {
             Notification n = new Notification.Builder(MarketMonitorService.this, ALERTS)
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true)
-                .setDefaults(Notification.DEFAULT_VIBRATE).build();
+                .setDefaults(0).setSound(null).build();
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(id, n);
         }
     }
